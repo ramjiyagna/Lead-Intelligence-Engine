@@ -1,0 +1,3342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Lead Intelligence Engine</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Mono:wght@400;500&family=Sora:wght@300;400;600;700;800&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg:#04080f; --surface:#090f1c; --card:#0d1526; --border:#162035; --dim:#1c2d47;
+  --accent:#00e5ff; --accent2:#6d28d9; --green:#22c55e; --red:#ef4444;
+  --paid:#f97316; --nonpaid:#818cf8; --organic:#34d399; --google:#fbbf24;
+  --pb:#f472b6; --pp:#a78bfa; --traffic:#4fffb0; --clicks:#60a5fa;
+  --impressions:#c084fc; --sessions:#ffb347;
+  --text:#e2e8f0; --muted:#4a6080;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;}
+body{background:var(--bg);color:var(--text);font-family:'Sora',sans-serif;font-size:14px;line-height:1.5;overflow-x:hidden;}
+.bg-orbs{position:fixed;inset:0;pointer-events:none;z-index:0;overflow:hidden;}
+.orb{position:absolute;border-radius:50%;filter:blur(80px);animation:orb-float 8s ease-in-out infinite alternate;}
+.orb:nth-child(1){width:500px;height:500px;background:rgba(0,229,255,0.05);top:-100px;left:-100px;animation-duration:9s;}
+.orb:nth-child(2){width:400px;height:400px;background:rgba(109,40,217,0.06);bottom:-80px;right:-80px;animation-duration:11s;animation-direction:alternate-reverse;}
+.orb:nth-child(3){width:300px;height:300px;background:rgba(79,255,176,0.04);top:50%;left:50%;transform:translate(-50%,-50%);animation-duration:7s;}
+@keyframes orb-float{from{transform:translateY(0) scale(1);}to{transform:translateY(-40px) scale(1.08);}}
+@keyframes spin{to{transform:rotate(360deg);}}
+@keyframes fadein{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:translateY(0);}}
+@keyframes pulse-glow{0%,100%{box-shadow:0 0 60px rgba(0,229,255,0.25);}50%{box-shadow:0 0 100px rgba(0,229,255,0.45);}}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:.4;}}
+
+/* ─── UPLOAD SCREEN ─── */
+#upload-screen{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;padding:24px;}
+.upload-inner{position:relative;z-index:1;text-align:center;max-width:700px;width:100%;}
+.logo-icon{width:76px;height:76px;border-radius:22px;background:linear-gradient(135deg,var(--traffic),var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:34px;margin:0 auto 24px;animation:pulse-glow 3s ease-in-out infinite;}
+.upload-title{font-family:'DM Serif Display',serif;font-size:40px;background:linear-gradient(90deg,var(--traffic),var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:10px;letter-spacing:-1px;}
+.upload-sub{color:var(--muted);font-size:13px;line-height:1.8;margin-bottom:32px;}
+.upload-sub strong{color:var(--text);font-weight:600;}
+
+/* Upload panels */
+.upload-panels{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:24px;}
+.upload-panel{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px;text-align:left;}
+.panel-header{display:flex;align-items:center;gap:10px;margin-bottom:16px;}
+.panel-icon{font-size:22px;}
+.panel-title{font-size:13px;font-weight:700;color:var(--text);}
+.panel-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+
+.drop-zone{border:2px dashed var(--border);border-radius:12px;padding:28px 20px;cursor:pointer;background:rgba(0,0,0,0.2);transition:all .25s;text-align:center;position:relative;}
+.drop-zone:hover,.drop-zone.drag-over{border-color:var(--accent);box-shadow:0 0 30px rgba(0,229,255,.1);}
+.drop-icon{font-size:32px;margin-bottom:8px;display:block;}
+.drop-title{font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px;}
+.drop-hint{font-size:11px;color:var(--muted);}
+input[type=file]{display:none;}
+.spinner{width:40px;height:40px;border-radius:50%;border:3px solid var(--dim);border-top:3px solid var(--accent);animation:spin .8s linear infinite;margin:0 auto 12px;}
+.loading-text{color:var(--accent);font-weight:700;font-size:13px;}
+.loading-sub{color:var(--muted);font-size:11px;margin-top:4px;}
+
+/* File queue list */
+.file-queue{margin-top:12px;display:flex;flex-direction:column;gap:6px;}
+.file-item{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 12px;animation:fadein .2s ease;}
+.file-item-icon{font-size:15px;flex-shrink:0;}
+.file-item-name{font-size:11px;color:var(--text);font-weight:600;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:140px;}
+.file-item-status{font-size:10px;padding:2px 8px;border-radius:10px;white-space:nowrap;}
+.file-item-status.loading{color:var(--accent);background:rgba(0,229,255,.1);}
+.file-item-status.done{color:var(--green);background:rgba(34,197,94,.1);}
+.file-item-status.error{color:var(--red);background:rgba(239,68,68,.1);}
+.file-item-remove{background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;padding:0 2px;line-height:1;transition:color .15s;flex-shrink:0;}
+.file-item-remove:hover{color:var(--red);}
+.file-queue-count{font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;margin-top:6px;letter-spacing:.5px;}
+
+/* sheet selector */
+.sheet-select-row{margin-top:8px;display:flex;align-items:center;gap:8px;}
+.sheet-label{font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:.5px;white-space:nowrap;}
+.sheet-sel{background:var(--card);border:1px solid var(--dim);border-radius:6px;color:var(--text);font-size:11px;font-family:'Sora',sans-serif;padding:5px 10px;cursor:pointer;}
+.sheet-sel:focus{outline:none;border-color:var(--accent);}
+
+/* column mapping */
+.col-map-wrap{margin-top:10px;background:var(--card);border:1px solid var(--dim);border-radius:8px;padding:12px;}
+.col-map-title{font-size:10px;color:var(--accent);font-family:'DM Mono',monospace;letter-spacing:1px;margin-bottom:10px;}
+.col-map-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.col-map-row{display:flex;flex-direction:column;gap:3px;}
+.col-map-label{font-size:9px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:.5px;}
+.col-map-sel{background:var(--surface);border:1px solid var(--dim);border-radius:5px;color:var(--text);font-size:10px;font-family:'Sora',sans-serif;padding:4px 8px;cursor:pointer;width:100%;}
+.col-map-sel:focus{outline:none;border-color:var(--accent);}
+
+.api-demo-btn{width:100%;padding:10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--traffic);font-size:12px;font-weight:700;font-family:'Sora',sans-serif;cursor:pointer;margin-top:10px;transition:all .2s;}
+.api-demo-btn:hover{background:rgba(79,255,176,0.08);border-color:var(--traffic);}
+.load-all-btn{width:100%;padding:11px;border-radius:8px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#000;font-size:12px;font-weight:800;font-family:'Sora',sans-serif;cursor:pointer;transition:opacity .2s;margin-top:10px;}
+.load-all-btn:hover{opacity:.85;}
+.load-all-btn:disabled{opacity:.4;cursor:not-allowed;}
+
+.upload-chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;}
+.chip{font-size:11px;color:var(--muted);background:var(--surface);padding:5px 14px;border-radius:20px;border:1px solid var(--border);}
+
+/* ─── DASHBOARD ─── */
+#dashboard{display:none;min-height:100vh;}
+.dash-header{display:flex;justify-content:space-between;align-items:center;padding:14px 28px;border-bottom:1px solid var(--border);background:rgba(9,15,28,0.92);backdrop-filter:blur(12px);position:sticky;top:0;z-index:100;flex-wrap:wrap;gap:10px;}
+.dash-logo{display:flex;gap:10px;align-items:center;}
+.dash-logo-icon{width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,var(--traffic),var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;}
+.dash-title{font-family:'DM Serif Display',serif;font-size:19px;letter-spacing:-.5px;background:linear-gradient(90deg,var(--traffic),var(--accent));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.dash-meta{font-size:10px;color:var(--muted);margin-top:1px;font-family:'DM Mono',monospace;}
+.dash-actions{display:flex;gap:8px;align-items:center;}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--traffic);animation:pulse 2s infinite;display:inline-block;}
+.live-label{font-size:11px;color:var(--muted);}
+.btn-sm{padding:7px 14px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--muted);font-size:11px;font-family:'Sora',sans-serif;cursor:pointer;transition:all .2s;font-weight:600;}
+.btn-sm:hover{border-color:var(--accent);color:var(--accent);}
+
+.dash-body{padding:20px 28px;}
+
+/* AI banner */
+.ai-banner{background:linear-gradient(135deg,rgba(0,229,255,.06),rgba(109,40,217,.07));border:1px solid rgba(0,229,255,.18);border-radius:12px;padding:12px 18px;display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap;}
+.ai-banner-text{font-size:13px;color:var(--accent);font-weight:600;flex:1;}
+.ai-risk{font-size:11px;color:var(--red);background:rgba(239,68,68,.12);padding:4px 12px;border-radius:20px;white-space:nowrap;}
+
+/* Tabs */
+.tabs{display:flex;gap:3px;background:var(--surface);border-radius:12px;padding:4px;width:fit-content;margin-bottom:22px;border:1px solid var(--border);flex-wrap:wrap;}
+.tab-btn{padding:8px 16px;border-radius:9px;border:none;cursor:pointer;font-size:11px;font-weight:700;font-family:'Sora',sans-serif;transition:all .2s;background:transparent;color:var(--muted);}
+.tab-btn.active{background:linear-gradient(135deg,rgba(0,229,255,.1),rgba(109,40,217,.16));color:var(--accent);border-bottom:2px solid var(--accent);}
+.tab-panel{display:none;}
+.tab-panel.active{display:block;animation:fadein .3s ease;}
+
+/* KPI grid */
+.kpi-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin-bottom:16px;}
+.kpi-card{background:var(--card);border-radius:12px;padding:14px 16px;position:relative;overflow:hidden;border:1px solid var(--border);}
+.kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--c,var(--accent));}
+.kpi-label{font-size:9px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:1px;margin-bottom:6px;text-transform:uppercase;}
+.kpi-value{font-family:'DM Serif Display',serif;font-size:22px;margin-bottom:5px;color:var(--c,var(--accent));}
+.kpi-sub{font-size:10px;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.delta{font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;}
+.delta.up{color:var(--green);background:rgba(34,197,94,.15);}
+.delta.dn{color:var(--red);background:rgba(239,68,68,.15);}
+
+/* Section headers */
+.section-divider{display:flex;align-items:center;gap:12px;margin:22px 0 14px;}
+.section-divider-label{font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:1.5px;white-space:nowrap;}
+.section-divider-line{flex:1;height:1px;background:var(--border);}
+
+/* Chart cards */
+.chart-card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:20px 22px;margin-bottom:14px;}
+.chart-title{font-size:9px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:1.2px;margin-bottom:14px;text-transform:uppercase;}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;}
+.three-col{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:14px;}
+
+/* Attribution table */
+.attr-table{width:100%;border-collapse:collapse;font-size:12px;}
+.attr-table th{padding:8px 10px;color:var(--muted);font-size:10px;font-family:'DM Mono',monospace;text-align:left;border-bottom:1px solid var(--dim);font-weight:500;}
+.attr-table td{padding:9px 10px;border-bottom:1px solid rgba(28,45,71,.4);vertical-align:middle;}
+.attr-table tr:last-child td{border-bottom:none;}
+.attr-table tr:hover td{background:rgba(255,255,255,.015);}
+.ch-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle;}
+.ch-name{color:var(--text);font-weight:600;}
+.ch-val{color:var(--muted);}
+.mini-bar-bg{width:80px;height:5px;background:var(--dim);border-radius:3px;display:inline-block;vertical-align:middle;}
+.mini-bar-fill{height:100%;border-radius:3px;}
+
+/* Insight cards */
+.insights-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;}
+.insight-card{background:var(--card);border-radius:12px;padding:16px 18px;border:1px solid var(--border);border-left-width:3px;}
+.insight-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+.insight-icon{font-size:17px;}
+.insight-title{font-size:12px;font-weight:700;color:var(--text);flex:1;}
+.badge{font-size:9px;font-weight:800;padding:2px 7px;border-radius:3px;letter-spacing:.5px;text-transform:uppercase;}
+.badge.critical{color:var(--red);background:rgba(239,68,68,.12);}
+.badge.warning{color:var(--paid);background:rgba(249,115,22,.12);}
+.badge.positive{color:var(--green);background:rgba(34,197,94,.12);}
+.badge.neutral{color:var(--muted);background:rgba(74,96,128,.15);}
+.insight-body{font-size:11px;color:var(--muted);line-height:1.7;}
+.insight-body strong{color:var(--text);}
+
+/* Reco */
+.reco-row{display:flex;gap:14px;padding:13px 0;border-bottom:1px solid var(--dim);}
+.reco-row:last-child{border-bottom:none;}
+.reco-num{font-size:13px;font-weight:900;color:var(--dim);font-family:'DM Mono',monospace;min-width:26px;}
+.priority{font-size:9px;font-weight:800;padding:2px 6px;border-radius:3px;margin-top:4px;display:inline-block;}
+.priority.p0{color:var(--red);background:rgba(239,68,68,.15);}
+.priority.p1{color:var(--paid);background:rgba(249,115,22,.15);}
+.priority.p2{color:var(--green);background:rgba(34,197,94,.15);}
+.reco-body-title{font-size:13px;font-weight:700;color:var(--text);margin-bottom:4px;}
+.reco-body-text{font-size:12px;color:var(--muted);line-height:1.65;}
+
+/* Compare */
+.compare-builder{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:22px;margin-bottom:18px;}
+.compare-row{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:start;margin-bottom:18px;}
+.compare-slot{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;}
+.compare-slot-label{font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:1px;margin-bottom:10px;}
+.compare-vs{display:flex;align-items:center;justify-content:center;padding-top:40px;}
+.vs-badge{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#000;}
+.sel-box{width:100%;background:var(--card);border:1px solid var(--dim);border-radius:8px;color:var(--text);font-size:12px;font-family:'Sora',sans-serif;padding:8px 12px;cursor:pointer;appearance:none;}
+.sel-box:focus{outline:none;border-color:var(--accent);}
+.sel-box option{background:var(--card);}
+.channel-pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;}
+.ch-pill{padding:5px 12px;border-radius:20px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid var(--dim);background:var(--card);color:var(--muted);transition:all .15s;user-select:none;font-family:'Sora',sans-serif;}
+.ch-pill:hover{border-color:var(--text);color:var(--text);}
+.ch-pill.active{border-color:transparent;color:#000 !important;}
+.btn-run{width:100%;padding:12px;border-radius:10px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#000;font-size:12px;font-weight:800;font-family:'Sora',sans-serif;cursor:pointer;transition:opacity .2s;}
+.btn-run:hover{opacity:.85;}
+.no-compare{text-align:center;padding:50px 20px;color:var(--muted);}
+.no-compare-icon{font-size:44px;margin-bottom:12px;}
+.bar-cell{display:flex;align-items:center;gap:6px;}
+.inline-bar{height:5px;border-radius:3px;min-width:3px;max-width:90px;}
+.ctbl{width:100%;border-collapse:collapse;font-size:12px;}
+.ctbl th{padding:9px 11px;font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;text-align:left;border-bottom:1px solid var(--dim);font-weight:500;white-space:nowrap;}
+.ctbl td{padding:9px 11px;border-bottom:1px solid rgba(28,45,71,.35);vertical-align:middle;}
+.ctbl tr:last-child td{border-bottom:none;}
+.ctbl tr:hover td{background:rgba(255,255,255,.015);}
+.ctt-btn{padding:5px 11px;border-radius:6px;border:1px solid var(--dim);background:transparent;color:var(--muted);font-size:10px;font-family:'Sora',sans-serif;cursor:pointer;font-weight:700;transition:all .15s;}
+.ctt-btn.active{background:var(--dim);color:var(--text);border-color:var(--accent);}
+
+/* Source bars */
+.source-bar-wrap{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;}
+.source-bar-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;}
+.source-bar-bg{height:5px;background:var(--dim);border-radius:3px;overflow:hidden;}
+.source-bar-fill{height:100%;border-radius:3px;transition:width .8s cubic-bezier(.4,0,.2,1);}
+
+/* MoM table */
+.mom-table{width:100%;border-collapse:collapse;font-size:11px;}
+.mom-table th{padding:8px 10px;font-size:9px;color:var(--muted);font-family:'DM Mono',monospace;text-align:left;border-bottom:1px solid var(--dim);}
+.mom-table td{padding:8px 10px;border-bottom:1px solid rgba(28,45,71,.3);}
+.mom-table tr:last-child td{border-bottom:none;}
+.mom-table tr:hover td{background:rgba(255,255,255,.015);}
+
+/* Forecast */
+.fc-note{background:rgba(0,229,255,.04);border:1px solid rgba(0,229,255,.12);border-radius:10px;padding:12px 16px;font-size:11px;color:var(--muted);line-height:1.7;margin-top:4px;}
+
+/* Toast */
+#error-toast{display:none;position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:9999;background:#1e0a0a;border:1px solid var(--red);border-radius:10px;padding:11px 20px;color:var(--red);font-size:13px;}
+#success-toast{display:none;position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:9999;background:#0a1e0f;border:1px solid var(--green);border-radius:10px;padding:11px 20px;color:var(--green);font-size:13px;}
+
+@media(max-width:900px){
+  .kpi-grid{grid-template-columns:repeat(4,1fr);}
+  .upload-panels{grid-template-columns:1fr;}
+  .two-col,.three-col,.insights-grid{grid-template-columns:1fr;}
+  .compare-row{grid-template-columns:1fr;}
+  .compare-vs{padding-top:0;}
+}
+@media(max-width:600px){
+  .kpi-grid{grid-template-columns:repeat(2,1fr);}
+}
+.dc-metric-chip{
+  padding:6px 14px;border-radius:20px;border:1.5px solid var(--border);
+  background:var(--card);color:var(--muted);font-size:11px;
+  font-family:'Sora',sans-serif;cursor:pointer;font-weight:700;
+  transition:all .18s;display:inline-flex;align-items:center;gap:5px;
+  white-space:nowrap;
+}
+.dc-metric-chip.active{color:#000;border-color:transparent;}
+.dc-metric-chip:not(.active):hover{border-color:var(--accent);color:var(--text);}
+.dc-quick-pill{padding:4px 12px;border-radius:14px;border:1px solid var(--border);background:var(--card);
+  color:var(--muted);font-size:11px;font-family:'Sora',sans-serif;cursor:pointer;font-weight:600;transition:all .15s;}
+.dc-quick-pill:hover{border-color:var(--accent);color:var(--accent);}
+input[type=date]::-webkit-calendar-picker-indicator{filter:invert(0.6);cursor:pointer;}
+input[type=date]:focus{border-color:var(--accent)!important;}
+.dc-kpi-card{background:var(--card);border-radius:12px;padding:16px 18px;border:1px solid var(--border);position:relative;overflow:hidden;}
+.dc-kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--c,var(--accent));}
+.dc-delta-up{color:var(--green);background:rgba(34,197,94,.12);font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;}
+.dc-delta-dn{color:var(--red);background:rgba(239,68,68,.12);font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;}
+.dc-delta-nt{color:var(--muted);background:rgba(74,96,128,.12);font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;}
+
+/* ─── PIPELINE UPLOAD ─── */
+.upload-inner{max-width:780px;}
+
+.pipeline-steps{display:flex;align-items:center;justify-content:center;gap:0;margin-bottom:28px;}
+.pip-step{display:flex;flex-direction:column;align-items:center;gap:6px;opacity:.35;transition:opacity .3s;}
+.pip-step.active{opacity:1;}
+.pip-step.done .pip-num{background:var(--green);color:#000;}
+.pip-num{width:34px;height:34px;border-radius:50%;border:2px solid var(--border);background:var(--surface);color:var(--muted);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;transition:all .3s;}
+.pip-step.active .pip-num{border-color:var(--accent);color:var(--accent);box-shadow:0 0 16px rgba(0,229,255,.3);}
+.pip-label{font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:.5px;white-space:nowrap;}
+.pip-step.active .pip-label{color:var(--text);}
+.pip-arrow{color:var(--dim);font-size:20px;padding:0 16px;margin-bottom:12px;}
+
+.stage-panel{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:28px;margin-bottom:0;text-align:left;animation:fadein .25s ease;}
+.stage-header{margin-bottom:22px;}
+.stage-badge{font-size:9px;font-family:'DM Mono',monospace;letter-spacing:2px;color:var(--accent);margin-bottom:6px;}
+.stage-title{font-size:17px;font-weight:700;color:var(--text);margin-bottom:6px;}
+.stage-sub{font-size:12px;color:var(--muted);line-height:1.7;}
+
+.summary-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px;padding:14px;background:rgba(0,229,255,.04);border:1px solid rgba(0,229,255,.12);border-radius:10px;}
+.sum-kpi{text-align:center;}
+.sum-kpi-val{font-size:16px;font-weight:800;color:var(--accent);font-family:'DM Serif Display',serif;}
+.sum-kpi-label{font-size:9px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:.5px;margin-top:2px;}
+
+.carry-badge{display:flex;align-items:center;gap:10px;background:rgba(79,255,176,.06);border:1px solid rgba(79,255,176,.2);border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:12px;color:var(--muted);}
+
+.stage-actions{display:flex;align-items:center;gap:10px;margin-top:18px;justify-content:flex-end;}
+.stage-btn-primary{padding:11px 22px;border-radius:10px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#000;font-size:12px;font-weight:800;font-family:'Sora',sans-serif;cursor:pointer;transition:opacity .2s;}
+.stage-btn-primary:hover{opacity:.88;}
+.stage-btn-primary:disabled{opacity:.3;cursor:not-allowed;}
+.stage-btn-ghost{padding:11px 18px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:12px;font-weight:700;font-family:'Sora',sans-serif;cursor:pointer;transition:all .2s;margin-right:auto;}
+.stage-btn-ghost:hover{border-color:var(--accent);color:var(--accent);}
+
+</style>
+</head>
+<body>
+<div id="error-toast"></div>
+<div id="success-toast"></div>
+<div class="bg-orbs"><div class="orb"></div><div class="orb"></div><div class="orb"></div></div>
+
+<!-- ══════════════════════════════════════════
+     UPLOAD SCREEN
+══════════════════════════════════════════ -->
+<div id="upload-screen">
+  <div class="upload-inner">
+    <div class="logo-icon">⚡</div>
+    <h1 class="upload-title">Lead Intelligence Engine</h1>
+    <p class="upload-sub">Upload traffic data first, then leads data, then launch your dashboard.</p>
+
+    <div class="pipeline-steps">
+      <div class="pip-step active" id="pip-step-1"><div class="pip-num">1</div><div class="pip-label">Traffic Sources</div></div>
+      <div class="pip-arrow">→</div>
+      <div class="pip-step" id="pip-step-2"><div class="pip-num">2</div><div class="pip-label">Leads Data</div></div>
+      <div class="pip-arrow">→</div>
+      <div class="pip-step" id="pip-step-3"><div class="pip-num">3</div><div class="pip-label">Dashboard</div></div>
+    </div>
+
+    <!-- STAGE 1 -->
+    <div class="stage-panel" id="stage-1">
+      <div class="stage-badge">STAGE 1 OF 3</div>
+      <div class="stage-title">📡 Upload Traffic Data</div>
+      <div class="stage-sub">Drop Excel files — Google Search Console exports or any Excel with Date + Clicks columns. Multiple files supported.</div>
+
+      <label for="t-input" id="t-dropzone" class="drop-zone" style="margin-top:16px;display:block;cursor:pointer;">
+        <input type="file" id="t-input" accept=".xlsx,.xls" multiple style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;">
+        <div id="t-idle">
+          <span class="drop-icon">📂</span>
+          <p class="drop-title">Click anywhere here to browse files</p>
+          <p class="drop-hint">GSC exports auto-detected · Multiple files merged automatically</p>
+          <span style="display:inline-block;margin-top:10px;padding:8px 22px;background:var(--accent);color:#000;border-radius:8px;font-weight:700;font-size:12px;">Browse Files</span>
+        </div>
+        <div id="t-loading" style="display:none;text-align:center;">
+          <div class="spinner" style="margin:0 auto 10px;"></div>
+          <p class="loading-text" id="t-loading-msg">Parsing…</p>
+        </div>
+      </label>
+
+      <div id="t-result" style="display:none;margin-top:12px;"></div>
+      <div id="t-error" style="display:none;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);border-radius:8px;padding:10px 14px;font-size:11px;color:#ef4444;margin-top:10px;"></div>
+      <div id="t-debug" style="display:none;background:#0a1020;border:1px solid #1c2d47;border-radius:8px;padding:10px 14px;font-family:'DM Mono',monospace;font-size:10px;color:#60a5fa;max-height:100px;overflow-y:auto;white-space:pre-wrap;margin-top:8px;"></div>
+
+      <!-- column mapping for non-GSC files -->
+      <div id="traffic-col-map" style="display:none;margin-top:12px;">
+        <div class="sheet-select-row"><span class="sheet-label">SHEET:</span><select class="sheet-sel" id="traffic-sheet-sel" onchange="onTrafficSheetChange()"></select></div>
+        <div class="col-map-wrap"><div class="col-map-title">MAP COLUMNS</div><div class="col-map-grid" id="col-map-grid"></div></div>
+        <button class="load-all-btn" onclick="confirmLoadTraffic()">✔ Apply Mapping & Load</button>
+      </div>
+
+      <div class="stage-actions" style="margin-top:16px;">
+        <button class="stage-btn-ghost" onclick="skipStage1()">Skip (no traffic data)</button>
+        <button class="stage-btn-primary" id="btn-to-stage2" onclick="goToStage2()" disabled>Next: Load Leads →</button>
+      </div>
+    </div>
+
+    <!-- STAGE 2 -->
+    <div class="stage-panel" id="stage-2" style="display:none;">
+      <div class="stage-badge">STAGE 2 OF 3</div>
+      <div class="stage-title">📊 Upload Leads Data</div>
+      <div id="l-carry" style="display:none;background:rgba(79,255,176,.06);border:1px solid rgba(79,255,176,.2);border-radius:8px;padding:8px 14px;font-size:11px;color:#4fffb0;margin-bottom:12px;"></div>
+
+      <label for="l-input" id="l-dropzone" class="drop-zone" style="display:block;cursor:pointer;">
+        <input type="file" id="l-input" accept=".xlsx,.xls" multiple style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;">
+        <div id="l-idle">
+          <span class="drop-icon">📁</span>
+          <p class="drop-title">Click anywhere here to browse files</p>
+          <p class="drop-hint">Auto-detects Daily Leads sheet · Columns: Date, Total Leads, Paid, Non-Paid, Organic…</p>
+          <span style="display:inline-block;margin-top:10px;padding:8px 22px;background:var(--accent);color:#000;border-radius:8px;font-weight:700;font-size:12px;">Browse Files</span>
+        </div>
+        <div id="l-loading" style="display:none;text-align:center;">
+          <div class="spinner" style="margin:0 auto 10px;"></div>
+          <p class="loading-text" id="l-loading-msg">Parsing…</p>
+        </div>
+      </label>
+
+      <div id="l-result" style="display:none;margin-top:12px;"></div>
+      <div id="l-error" style="display:none;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);border-radius:8px;padding:10px 14px;font-size:11px;color:#ef4444;margin-top:10px;"></div>
+
+      <div class="stage-actions" style="margin-top:16px;">
+        <button class="stage-btn-ghost" onclick="goToStage1()">← Back</button>
+        <button class="stage-btn-ghost" onclick="skipStage2()">Skip (no leads data)</button>
+        <button class="stage-btn-primary" id="btn-launch" onclick="launchDashboard()" disabled>🚀 Launch Dashboard</button>
+      </div>
+    </div>
+
+    <!-- STAGE 3 loading -->
+    <div class="stage-panel" id="stage-3" style="display:none;">
+      <div style="text-align:center;padding:40px 0;">
+        <div class="spinner" style="margin:0 auto 16px;width:52px;height:52px;border-width:4px;"></div>
+        <p class="loading-text">Building your dashboard…</p>
+      </div>
+    </div>
+
+    <div style="margin-top:20px;text-align:center;">
+      <button class="api-demo-btn" onclick="loadDemoData()">⚡ Load Demo Data</button>
+    </div>
+    <div class="upload-chips" style="margin-top:14px;">
+      <span class="chip">✦ GSC auto-detect</span>
+      <span class="chip">✦ Multi-source merge</span>
+      <span class="chip">✦ Traffic → Leads attribution</span>
+      <span class="chip">✦ Daily run-rate forecast</span>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     DASHBOARD
+══════════════════════════════════════════ -->
+<div id="dashboard">
+  <div class="dash-header">
+    <div class="dash-logo">
+      <div class="dash-logo-icon">⚡</div>
+      <div>
+        <div class="dash-title">Lead Intelligence Engine</div>
+        <div class="dash-meta" id="dash-meta">Unified Analytics &amp; Lead Intelligence</div>
+      </div>
+    </div>
+    <div class="dash-actions">
+      <span class="live-dot"></span><span class="live-label" style="margin-right:12px;">Live</span>
+      <button class="btn-sm" onclick="resetDash()">↑ Load New Data</button>
+    </div>
+  </div>
+
+  <div class="dash-body">
+    <div class="ai-banner" id="ai-banner" style="display:none;">
+      <span style="font-size:18px;">🤖</span>
+      <span class="ai-banner-text" id="ai-headline">Analysing your data…</span>
+      <span class="ai-risk" id="ai-risk" style="display:none;"></span>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('overview',this)">📊 Overview</button>
+      <button class="tab-btn" onclick="switchTab('attribution',this)">🔗 Attribution</button>
+      <button class="tab-btn" onclick="switchTab('mom',this)">📅 MoM</button>
+      <button class="tab-btn" onclick="switchTab('leads',this)">🎯 Leads</button>
+      <button class="tab-btn" onclick="switchTab('traffic',this)">🌐 Traffic</button>
+      <button class="tab-btn" onclick="switchTab('compare',this)">⇄ Compare</button>
+      <button class="tab-btn" onclick="switchTab('forecast',this)">🔮 Forecast</button>
+      <button class="tab-btn" onclick="switchTab('insights',this)">💡 Insights</button>
+      <button class="tab-btn" onclick="switchTab('ask',this)">🤖 Ask</button>
+      <button class="tab-btn" onclick="switchTab('datecompare',this)">📆 Date Compare</button>
+    </div>
+
+    <!-- ── OVERVIEW ── -->
+    <div class="tab-panel active" id="tab-overview">
+      <div class="kpi-grid" id="kpi-grid-overview"></div>
+      <div class="two-col">
+        <div class="chart-card" style="margin-bottom:0;">
+          <div class="chart-title">Traffic Trend · Impressions &amp; Clicks (30 days)</div>
+          <canvas id="chart-traffic-trend" height="200"></canvas>
+        </div>
+        <div class="chart-card" style="margin-bottom:0;">
+          <div class="chart-title">Leads Trend · Total &amp; by Type (all months)</div>
+          <canvas id="chart-leads-trend" height="200"></canvas>
+        </div>
+      </div>
+      <div style="margin-top:14px;" class="chart-card">
+        <div class="chart-title">Traffic Sources — Session Attribution</div>
+        <div id="source-bars-overview"></div>
+      </div>
+    </div>
+
+    <!-- ── ATTRIBUTION ── -->
+    <div class="tab-panel" id="tab-attribution">
+      <div class="section-divider"><div class="section-divider-label">LEADS ↔ TRAFFIC ATTRIBUTION</div><div class="section-divider-line"></div></div>
+      <div class="kpi-grid" id="kpi-grid-attr" style="grid-template-columns:repeat(4,1fr);"></div>
+      <div class="two-col">
+        <div class="chart-card" style="margin-bottom:0;">
+          <div class="chart-title">Lead Conversion Rate by Traffic Source</div>
+          <canvas id="chart-conv-by-source" height="220"></canvas>
+        </div>
+        <div class="chart-card" style="margin-bottom:0;">
+          <div class="chart-title">Leads vs Clicks — Correlation by Month</div>
+          <canvas id="chart-leads-clicks-corr" height="220"></canvas>
+        </div>
+      </div>
+      <div class="chart-card" style="margin-top:14px;">
+        <div class="chart-title">Full Attribution Table — Traffic Source → Leads</div>
+        <div style="overflow-x:auto;"><table class="attr-table" id="attr-table-full"></table></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Impressions → Clicks → Sessions → Leads Funnel</div>
+        <canvas id="chart-funnel" height="180"></canvas>
+      </div>
+    </div>
+
+    <!-- ── MOM ── -->
+    <div class="tab-panel" id="tab-mom">
+      <div class="section-divider"><div class="section-divider-label">MONTH-ON-MONTH COMPARISON</div><div class="section-divider-line"></div></div>
+      <div class="chart-card">
+        <div class="chart-title">MoM Change — All Metrics</div>
+        <canvas id="chart-mom-all" height="200"></canvas>
+      </div>
+      <div class="two-col">
+        <div class="chart-card" style="margin-bottom:0;">
+          <div class="chart-title">Traffic MoM % Change by Month</div>
+          <canvas id="chart-traffic-mom" height="200"></canvas>
+        </div>
+        <div class="chart-card" style="margin-bottom:0;">
+          <div class="chart-title">Leads MoM % Change by Month</div>
+          <canvas id="chart-leads-mom" height="200"></canvas>
+        </div>
+      </div>
+      <div class="chart-card" style="margin-top:14px;overflow-x:auto;">
+        <div class="chart-title">Month-on-Month Detail Table</div>
+        <table class="mom-table" id="mom-detail-table"></table>
+      </div>
+    </div>
+
+    <!-- ── LEADS ── -->
+    <div class="tab-panel" id="tab-leads">
+      <div class="kpi-grid" id="kpi-grid-leads" style="grid-template-columns:repeat(4,1fr);"></div>
+      <div class="two-col">
+        <div class="chart-card" style="margin-bottom:0;">
+          <div class="chart-title">Channel Mix · Current Month</div>
+          <canvas id="chart-leads-pie" height="220"></canvas>
+        </div>
+        <div class="chart-card" style="margin-bottom:0;">
+          <div class="chart-title">Paid vs Non-Paid Share · All Months</div>
+          <canvas id="chart-paid-split" height="220"></canvas>
+        </div>
+      </div>
+      <div class="chart-card" style="margin-top:14px;">
+        <div class="chart-title">All-Time Monthly Lead Totals &amp; Channel Breakdown</div>
+        <canvas id="chart-leads-alltime" height="200"></canvas>
+      </div>
+      <div class="chart-card" style="overflow-x:auto;">
+        <div class="chart-title">Attribution Table · Current vs Previous Month</div>
+        <table class="attr-table" id="attr-table-leads"></table>
+      </div>
+    </div>
+
+    <!-- ── TRAFFIC ── -->
+    <div class="tab-panel" id="tab-traffic">
+      <div class="kpi-grid" id="kpi-grid-traffic" style="grid-template-columns:repeat(4,1fr);"></div>
+      <div class="two-col">
+        <div class="chart-card" style="margin-bottom:0;">
+          <div class="chart-title">Impressions (30 days)</div>
+          <canvas id="chart-impressions" height="200"></canvas>
+        </div>
+        <div class="chart-card" style="margin-bottom:0;">
+          <div class="chart-title">Clicks (30 days)</div>
+          <canvas id="chart-clicks" height="200"></canvas>
+        </div>
+      </div>
+      <div class="chart-card" style="margin-top:14px;">
+        <div class="chart-title">Traffic by Source — Sessions Attribution</div>
+        <div id="source-bars-traffic"></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Top Pages — Clicks &amp; Impressions</div>
+        <div style="overflow-x:auto;"><table class="attr-table" id="pages-table"></table></div>
+      </div>
+    </div>
+
+    <!-- ── COMPARE ── -->
+    <div class="tab-panel" id="tab-compare">
+      <div class="compare-builder">
+        <div class="chart-title" style="color:var(--accent);">⇄ CUSTOM COMPARISON BUILDER — LEADS &amp; TRAFFIC · ANY MONTH</div>
+        <div class="compare-row">
+          <div class="compare-slot">
+            <div class="compare-slot-label">📅 MONTH A (baseline)</div>
+            <select class="sel-box" id="cmp-a"></select>
+          </div>
+          <div class="compare-vs"><div class="vs-badge">VS</div></div>
+          <div class="compare-slot">
+            <div class="compare-slot-label">📅 MONTH B (comparison)</div>
+            <select class="sel-box" id="cmp-b"></select>
+          </div>
+        </div>
+        <div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;margin-bottom:8px;">METRICS TO COMPARE</div>
+        <div class="channel-pills" id="cmp-metric-pills">
+          <span class="ch-pill active" data-m="total_leads" style="background:#00e5ff;border-color:#00e5ff;">Total Leads</span>
+          <span class="ch-pill active" data-m="paid" style="background:#f97316;border-color:#f97316;">Paid Leads</span>
+          <span class="ch-pill active" data-m="organic_leads" style="background:#34d399;border-color:#34d399;">Organic Leads</span>
+          <span class="ch-pill active" data-m="clicks" style="background:#60a5fa;border-color:#60a5fa;">Clicks</span>
+          <span class="ch-pill active" data-m="impressions" style="background:#c084fc;border-color:#c084fc;">Impressions</span>
+          <span class="ch-pill active" data-m="sessions" style="background:#ffb347;border-color:#ffb347;">Sessions</span>
+        </div>
+        <button class="btn-run" onclick="runCompare()">⇄ Run Comparison</button>
+      </div>
+      <div id="compare-output">
+        <div class="no-compare">
+          <div class="no-compare-icon">⇄</div>
+          <p style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:6px;">Build your comparison above</p>
+          <p style="font-size:12px;">Choose two months and hit Run.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── FORECAST ── -->
+    <div class="tab-panel" id="tab-forecast">
+      <div id="forecast-kpis" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-bottom:16px;"></div>
+      <div class="chart-card">
+        <div class="chart-title">3-Month Forecast · Total Leads (Linear Regression + Confidence Band)</div>
+        <canvas id="chart-forecast-leads" height="220"></canvas>
+      </div>
+      <div class="two-col">
+        <div class="chart-card" style="margin-bottom:0;">
+          <div class="chart-title">Clicks Forecast · Next 3 Months</div>
+          <canvas id="chart-forecast-clicks" height="200"></canvas>
+        </div>
+        <div class="chart-card" style="margin-bottom:0;">
+          <div class="chart-title">Impressions Forecast · Next 3 Months</div>
+          <canvas id="chart-forecast-impr" height="200"></canvas>
+        </div>
+      </div>
+      <div class="fc-note" style="margin-top:4px;">
+        <strong style="color:var(--accent);">Forecast methodology:</strong> Linear regression fitted across all available months. Confidence band = ±1.5 std deviations of residuals. Forecast accuracy improves with more historical months.
+      </div>
+    </div>
+
+    <!-- ── INSIGHTS ── -->
+    <div class="tab-panel" id="tab-insights">
+      <div id="insight-headline-card" style="background:linear-gradient(135deg,rgba(0,229,255,.06),rgba(109,40,217,.09));border:1px solid rgba(0,229,255,.2);border-radius:14px;padding:18px 22px;margin-bottom:16px;"></div>
+      <div class="insights-grid" id="insights-grid"></div>
+      <div class="chart-card" id="reco-card" style="display:none;">
+        <div class="chart-title" style="color:var(--accent);">🎯 STRATEGIC RECOMMENDATIONS</div>
+        <div id="reco-list"></div>
+      </div>
+    </div>
+
+    <!-- ── ASK (RAG Chat) ── -->
+    <div class="tab-panel" id="tab-ask">
+      <div style="max-width:820px;margin:0 auto;">
+        <div style="margin-bottom:20px;">
+          <div style="font-size:22px;font-weight:800;color:var(--text);margin-bottom:6px;">🤖 Ask Your Data</div>
+          <div style="font-size:12px;color:var(--muted);">Ask anything about your attribution, leads, and channel performance. Powered by Claude.</div>
+        </div>
+        <div id="ask-suggestions" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px;"></div>
+        <div id="ask-history" style="display:flex;flex-direction:column;gap:12px;margin-bottom:16px;min-height:60px;"></div>
+        <div style="display:flex;gap:10px;align-items:flex-end;">
+          <textarea id="ask-input" placeholder="e.g. Which channel drove the most leads in the last 3 months?" rows="2"
+            style="flex:1;background:var(--card);border:1.5px solid var(--border);border-radius:12px;color:var(--text);
+                   font-family:'Sora',sans-serif;font-size:13px;padding:12px 16px;resize:none;outline:none;line-height:1.5;
+                   transition:border-color .2s;"
+            onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();askQuestion();}"></textarea>
+          <button onclick="askQuestion()" id="ask-btn"
+            style="padding:12px 22px;border-radius:12px;border:none;
+                   background:linear-gradient(135deg,var(--accent),var(--accent2));
+                   color:#000;font-size:13px;font-weight:800;font-family:'Sora',sans-serif;
+                   cursor:pointer;white-space:nowrap;height:48px;transition:opacity .2s;">
+            Send ↑
+          </button>
+        </div>
+        <div style="font-size:10px;color:var(--muted);margin-top:8px;text-align:center;">
+          Press Enter to send · Shift+Enter for new line · Responses use your uploaded data only
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    <!-- ── DATE COMPARE ── -->
+    <div class="tab-panel" id="tab-datecompare">
+      <div style="max-width:960px;margin:0 auto;">
+
+        <!-- Header -->
+        <div style="margin-bottom:22px;">
+          <div style="font-size:22px;font-weight:800;color:var(--text);margin-bottom:6px;">📆 Date Range Comparison</div>
+          <div style="font-size:12px;color:var(--muted);">Select a custom date range — the previous period of equal length is automatically calculated for comparison.</div>
+        </div>
+
+        <!-- Date picker row -->
+        <div style="background:var(--card);border:1px solid var(--border);border-radius:16px;padding:22px;margin-bottom:20px;">
+          <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:16px;align-items:end;">
+            <div>
+              <div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:1px;margin-bottom:8px;">FROM DATE</div>
+              <input type="date" id="dc-from" style="width:100%;background:var(--surface);border:1.5px solid var(--border);border-radius:10px;color:var(--text);font-family:'Sora',sans-serif;font-size:13px;padding:10px 14px;outline:none;cursor:pointer;">
+            </div>
+            <div>
+              <div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:1px;margin-bottom:8px;">TO DATE</div>
+              <input type="date" id="dc-to" style="width:100%;background:var(--surface);border:1.5px solid var(--border);border-radius:10px;color:var(--text);font-family:'Sora',sans-serif;font-size:13px;padding:10px 14px;outline:none;cursor:pointer;">
+            </div>
+            <button onclick="runDateCompare()" id="dc-run-btn"
+              style="padding:11px 28px;border-radius:10px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));
+                     color:#000;font-size:13px;font-weight:800;font-family:'Sora',sans-serif;cursor:pointer;white-space:nowrap;">
+              Compare ↗
+            </button>
+          </div>
+          <!-- Quick range pills -->
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+            <span style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:1px;padding-top:4px;">QUICK:</span>
+            <button onclick="dcQuick(7)"   class="dc-quick-pill">Last 7 days</button>
+            <button onclick="dcQuick(14)"  class="dc-quick-pill">Last 14 days</button>
+            <button onclick="dcQuick(30)"  class="dc-quick-pill">Last 30 days</button>
+            <button onclick="dcQuick(60)"  class="dc-quick-pill">Last 60 days</button>
+            <button onclick="dcQuick(90)"  class="dc-quick-pill">Last 90 days</button>
+            <button onclick="dcQuickMonth()" class="dc-quick-pill">This month</button>
+          </div>
+        </div>
+
+        <!-- Previous period label -->
+        <div id="dc-period-label" style="display:none;font-size:11px;color:var(--muted);font-family:'DM Mono',monospace;
+             letter-spacing:.5px;margin-bottom:16px;padding:8px 14px;background:var(--surface);
+             border-radius:8px;border-left:3px solid var(--accent);"></div>
+
+        <!-- Metric filter chips -->
+        <div id="dc-chip-bar" style="display:none;margin-bottom:16px;">
+          <div style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:1px;margin-bottom:10px;">FILTER METRICS:</div>
+          <div id="dc-chips" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+        </div>
+
+        <!-- KPI comparison cards -->
+        <div id="dc-kpi-grid" style="display:none;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:20px;"></div>
+
+        <!-- Charts row -->
+        <div id="dc-charts-row" style="display:none;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px;">
+          <div class="chart-card" style="margin-bottom:0;">
+            <div class="chart-title">📊 TOTAL LEADS — Current vs Previous</div>
+            <canvas id="dc-chart-leads" height="200"></canvas>
+          </div>
+          <div class="chart-card" style="margin-bottom:0;">
+            <div class="chart-title">🔀 PAID vs ORGANIC — Current vs Previous</div>
+            <canvas id="dc-chart-paid-organic" height="200"></canvas>
+          </div>
+          <div class="chart-card" style="margin-bottom:0;">
+            <div class="chart-title">🖱️ CLICKS — Current vs Previous</div>
+            <canvas id="dc-chart-traffic" height="200"></canvas>
+          </div>
+          <div class="chart-card" style="margin-bottom:0;">
+            <div class="chart-title">👁️ IMPRESSIONS — Current vs Previous</div>
+            <canvas id="dc-chart-impressions" height="200"></canvas>
+          </div>
+        </div>
+
+        <!-- Detail table -->
+        <div id="dc-table-wrap" style="display:none;">
+          <div class="chart-card">
+            <div class="chart-title">📋 DAY-BY-DAY BREAKDOWN — All Metrics</div>
+            <div style="overflow-x:auto;max-height:520px;overflow-y:auto;">
+              <table id="dc-detail-table" style="width:100%;border-collapse:collapse;font-size:12px;"></table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Empty state -->
+        <div id="dc-empty" style="text-align:center;padding:60px 20px;color:var(--muted);">
+          <div style="font-size:44px;margin-bottom:12px;">📅</div>
+          <div style="font-size:14px;font-weight:700;color:var(--text);margin-bottom:8px;">Pick a date range to compare</div>
+          <div style="font-size:12px;">Select start and end dates above, or use a quick range pill.</div>
+        </div>
+
+      </div>
+    </div>
+
+<script>
+/* ════════════════════════════════════════════════════════
+   STATE
+════════════════════════════════════════════════════════ */
+let STATE = {
+  leadsMonths: [],
+  trafficDays: [],
+  trafficMonths: [],
+  trafficSources: [],
+  trafficByDate: [],
+  analysis: null,
+  charts: {},
+  cmpChartType: 'bar',
+  _gscPageSources: null,
+};
+
+/* ════════════════════════════════════════════════════════
+   CHART.JS SHARED CONFIG
+════════════════════════════════════════════════════════ */
+const C = {
+  accent:'#00e5ff', accent2:'#6d28d9', traffic:'#4fffb0', clicks:'#60a5fa',
+  impressions:'#c084fc', sessions:'#ffb347', paid:'#f97316', nonpaid:'#818cf8',
+  organic:'#34d399', google:'#fbbf24', pb:'#f472b6', pp:'#a78bfa',
+  grid:'rgba(28,45,71,.7)', muted:'#4a6080', green:'#22c55e', red:'#ef4444',
+};
+const gridCfg = { color: C.grid };
+const tickCfg  = { color: C.muted, font:{ size:9 } };
+const tipCfg   = { backgroundColor:'#090f1c', borderColor:'#162035', borderWidth:1,
+                   titleColor:C.muted, bodyColor:'#e2e8f0', titleFont:{size:10}, bodyFont:{size:11} };
+
+function destroyChart(id) {
+  if (STATE.charts[id]) { try { STATE.charts[id].destroy(); } catch(e){} delete STATE.charts[id]; }
+}
+
+/* ════════════════════════════════════════════════════════
+   STATS HELPERS
+════════════════════════════════════════════════════════ */
+const fmtN = n => n==null?'–':n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(1)+'K':Math.round(n)+'';
+
+function debugLog(msg) {
+  console.log('[Lead Intelligence Engine]', msg);
+  const el = document.getElementById('debug-panel');
+  if (el) { el.style.display = 'block'; el.textContent += msg + '\n'; el.scrollTop = el.scrollHeight; }
+}
+const fmtP = v => v==null?'N/A':(v>=0?'+':'')+Number(v).toFixed(1)+'%';
+const pctChg = (a,b) => b ? ((a-b)/b*100) : null;
+
+function linReg(ys) {
+  const n=ys.length; if(n<2) return {slope:0,intercept:ys[0]||0,r2:0};
+  const mx=(n-1)/2, my=ys.reduce((a,b)=>a+b,0)/n;
+  let num=0,den=0,ssRes=0,ssTot=0;
+  ys.forEach((y,i)=>{num+=(i-mx)*(y-my);den+=(i-mx)**2;});
+  const slope=den?num/den:0, intercept=my-slope*mx;
+  ys.forEach((y,i)=>{const p=slope*i+intercept;ssRes+=(y-p)**2;ssTot+=(y-my)**2;});
+  return {slope,intercept,r2:ssTot?1-ssRes/ssTot:0};
+}
+function stdDev(arr) {
+  if(arr.length<2) return 0;
+  const m=arr.reduce((a,b)=>a+b,0)/arr.length;
+  return Math.sqrt(arr.reduce((s,v)=>s+(v-m)**2,0)/arr.length);
+}
+/* forecastNext: daily run-rate based forecast
+   Uses avg daily rate from last 3 months of history,
+   then projects forward using trend slope on daily rates.
+   Confidence band = ±1 SD of daily run-rate residuals. */
+function forecastNext(monthlyVals, dailyCounts, n=3) {
+  // dailyCounts: days per month (use 30 if not provided)
+  const counts = dailyCounts || monthlyVals.map(()=>30);
+  // Compute daily run rates for each historical month
+  const dailyRates = monthlyVals.map((v,i) => v / (counts[i]||30));
+  // Use last 3 months avg daily rate as base
+  const recentRates = dailyRates.slice(-3);
+  const baseRate = recentRates.reduce((a,b)=>a+b,0) / recentRates.length;
+  // Trend on daily rates (slope in runs/day per month)
+  const reg = linReg(dailyRates.slice(-6));
+  const sd = stdDev(dailyRates);
+  return Array.from({length:n}, (_,k) => {
+    // Project daily rate forward
+    const projRate = Math.max(0, baseRate + reg.slope*(k+1));
+    // Standard forecast month = 30 days
+    const value = Math.round(projRate * 30);
+    const lo = Math.max(0, Math.round((projRate - sd*1.2) * 30));
+    const hi = Math.round((projRate + sd*1.2) * 30);
+    return {value, lo, hi, dailyRate: +projRate.toFixed(1)};
+  });
+}
+function getNextMonthLabels(lastLabel,n) {
+  const abbr=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const pts=lastLabel.split(' ');
+  let mi=abbr.indexOf(pts[0]),yr=parseInt('20'+pts[1]);
+  return Array.from({length:n},()=>{mi++;if(mi>11){mi=0;yr++;}return `${abbr[mi]} ${String(yr).slice(-2)}`;});
+}
+function momentum3(arr) {
+  if(arr.length<6) return null;
+  const r=arr.slice(-3).reduce((a,b)=>a+b,0)/3;
+  const p=arr.slice(-6,-3).reduce((a,b)=>a+b,0)/3;
+  return p?(r-p)/p*100:null;
+}
+
+/* ════════════════════════════════════════════════════════
+   DEMO DATA GENERATOR
+════════════════════════════════════════════════════════ */
+function generateDemoData() {
+  // Traffic days (90 days)
+  const sources=['Organic Search','Direct','Social Media','Referral','Email','Paid Ads'];
+  const srcW=[0.42,0.22,0.16,0.10,0.06,0.04];
+  const trafficDays=[];
+  for(let d=89;d>=0;d--){
+    const dt=new Date(); dt.setDate(dt.getDate()-d);
+    const dateStr=dt.toISOString().split('T')[0];
+    const base=2800+Math.sin(d*0.15)*600+Math.random()*400;
+    sources.forEach((src,si)=>{
+      const impr=Math.round(base*srcW[si]);
+      const clicks=Math.round(impr*(0.12+Math.random()*0.08));
+      const sess=Math.round(clicks*0.82);
+      const ctr=impr?+(clicks/impr*100).toFixed(2):0;
+      trafficDays.push({date:dateStr,clicks,impressions:impr,sessions:sess,ctr,source:src});
+    });
+  }
+
+  // Leads months (12 months)
+  const leadsMonths=[];
+  const abbr=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  let now=new Date(); now.setDate(1);
+  for(let m=11;m>=0;m--){
+    const dt=new Date(now); dt.setMonth(dt.getMonth()-m);
+    const key=`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}`;
+    const label=`${abbr[dt.getMonth()]} ${String(dt.getFullYear()).slice(-2)}`;
+    const daysInMonth=new Date(dt.getFullYear(),dt.getMonth()+1,0).getDate();
+    const base=1800+(11-m)*80+Math.random()*200;
+    const total=Math.round(base);
+    const paid=Math.round(total*0.55);
+    const nonPaid=total-paid;
+    const organic=Math.round(nonPaid*0.6);
+    const google=Math.round(paid*0.65);
+    const pbApp=Math.round(paid*0.22);
+    const ppBanner=paid-google-pbApp;
+    const daily=[];
+    for(let dd=1;dd<=daysInMonth;dd++){
+      const daytotal=Math.round(base/daysInMonth*(0.7+Math.random()*0.6));
+      daily.push({label:`${dd}/${dt.getMonth()+1}`,total:daytotal,paid:Math.round(daytotal*0.55),
+        nonPaid:Math.round(daytotal*0.45),organic:Math.round(daytotal*0.27),
+        google:Math.round(daytotal*0.35),pbApp:Math.round(daytotal*0.12),ppBanner:Math.round(daytotal*0.08)});
+    }
+    leadsMonths.push({key,label,total,paid,nonPaid,organic,google,pbApp,ppBanner,days:daysInMonth,daily});
+  }
+  return {trafficDays,leadsMonths};
+}
+
+/* ════════════════════════════════════════════════════════
+   MULTI-FILE STATE
+════════════════════════════════════════════════════════ */
+const LEADS_FILES   = [];  // {file, name, status, months, error}
+const TRAFFIC_FILES = [];  // {file, name, status, rows, wb, error}
+let   TRAFFIC_WB_PREVIEW = null;
+
+/* ════════════════════════════════════════════════════════
+   SHARED EXCEL READER
+════════════════════════════════════════════════════════ */
+function readFileAsArrayBuffer(file){
+  return new Promise((res,rej)=>{
+    const r=new FileReader();
+    r.onload=e=>res(e.target.result);
+    r.onerror=rej;
+    r.readAsArrayBuffer(file);
+  });
+}
+
+/* ════════════════════════════════════════════════════════
+   LEADS EXCEL PARSER (multi-file)
+════════════════════════════════════════════════════════ */
+async function parseLeadsWorkbook(arrayBuffer){
+  const wb = XLSX.read(new Uint8Array(arrayBuffer), {type:'array'});
+  const sn = wb.SheetNames.find(s => s.toLowerCase().includes('daily lead')) || wb.SheetNames[0];
+  const ws = wb.Sheets[sn];
+  const raw = XLSX.utils.sheet_to_json(ws, {header:1, defval:null});
+
+  // ── Step 1: Scan first 15 rows, collect all text content into a merged header map
+  // This handles 1-row, 2-row, or even 3-row header structures
+  const SCAN_ROWS = 15;
+  let dataStartRow = -1;
+  const mergedHdr = [];  // mergedHdr[colIndex] = best header string found
+
+  // Helper: is this cell value date-like?
+  function isDateLike(c) {
+    if (c instanceof Date) return true;
+    if (typeof c === 'number' && c > 25569 && c < 60000) return true;
+    if (typeof c === 'string' && c.trim()) {
+      const s = c.trim();
+      const d = new Date(s);
+      if (!isNaN(d) && d.getFullYear() > 2000) return true;
+      if (/^\d{1,2}[-/\s][A-Za-z]{3}[-/\s]\d{2,4}$/.test(s)) return true;
+    }
+    return false;
+  }
+
+  // Pass 1: find dataStartRow
+  for (let r = 0; r < Math.min(raw.length, SCAN_ROWS); r++) {
+    const row = raw[r] || [];
+    const numCells = row.filter(c => c != null && typeof c === 'number');
+    const firstFew = row.slice(0, 5).filter(c => c != null);
+    if (firstFew.some(isDateLike) && numCells.length >= 2) {
+      dataStartRow = r;
+      break;
+    }
+  }
+
+  // Pass 2: build mergedHdr from ALL rows before dataStartRow
+  // Later rows override earlier ones — so the row closest to data wins
+  for (let r = 0; r < dataStartRow; r++) {
+    const row = raw[r] || [];
+    row.forEach((v, i) => {
+      if (v != null && typeof v === 'string' && v.trim().length > 0) {
+        mergedHdr[i] = v.trim(); // intentional override — closest-to-data row wins
+      }
+    });
+  }
+
+  if (dataStartRow < 0) throw new Error('Could not find data rows in sheet "' + sn + '".');
+  console.log('[PM Leads] sheet=' + sn + ' dataStartRow=' + dataStartRow);
+  console.log('[PM Leads] mergedHdr=' + JSON.stringify(mergedHdr.slice(0,70)));
+
+  // ── Step 2: Match columns by fuzzy keywords (order matters — more specific first)
+  const MATCHERS = {
+    date:     [/^date$/i, /^day$/i, /^dt$/i, /date/i],
+    total:    [/total\s*leads/i, /leads\s*total/i, /all\s*leads/i],
+    paid:     [/total\s*paid/i, /paid\s*leads/i, /paid\s*total/i, /^paid$/i],
+    nonPaid:  [/total\s*non\s*paid/i, /non[\s-]?paid\s*total/i, /non[\s-]?paid/i, /unpaid/i],
+    organic:  [/website\s*organic\s*total/i, /organic\s*total/i, /organic\s*leads/i, /^organic$/i, /seo\s*leads/i],
+    google:   [/google\s*adwords?\s*ss/i, /google\s*ads?\s*ss/i, /^google\s*adwords?$/i, /^gads$/i],
+    pbApp:    [/pb\s*app\s*ss/i, /pb\s*app/i, /phonepe\s*app/i],
+    ppBanner: [/pp\s*banner\s*ss/i, /pp\s*banner/i, /banner\s*ss/i],
+  };
+
+  const cols = {};
+  for (const [field, patterns] of Object.entries(MATCHERS)) {
+    for (const pat of patterns) {
+      const idx = mergedHdr.findIndex(h => h && pat.test(h));
+      if (idx >= 0) { cols[field] = idx; break; }
+    }
+    if (cols[field] == null) cols[field] = -1;
+  }
+
+  console.log('[PM Leads] cols=' + JSON.stringify(cols));
+  if (cols.date < 0) throw new Error('No Date column found in sheet "' + sn + '".');
+
+  // ── Step 3: If no explicit total, infer from paid + nonPaid
+  const inferTotal = cols.total < 0 && cols.paid >= 0 && cols.nonPaid >= 0;
+  if (inferTotal) console.log('[PM Leads] Inferring total = paid + nonPaid');
+
+  // ── Step 4: Parse data rows
+  const MONTHS = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+  function parseDate(v) {
+    if (v instanceof Date && !isNaN(v)) return v;
+    if (typeof v === 'number' && v > 25569 && v < 60000) {
+      const d = XLSX.SSF.parse_date_code(v);
+      return d ? new Date(d.y, d.m-1, d.d) : null;
+    }
+    if (typeof v === 'string' && v.trim()) {
+      const s = v.trim();
+      // Try native parse first (handles ISO, US formats)
+      const d = new Date(s);
+      if (!isNaN(d) && d.getFullYear() > 2000) return d;
+      // DD-Mon-YY or DD-Mon-YYYY: "1-Aug-24", "15-Jan-2025"
+      const m1 = s.match(/^(\d{1,2})[\-\/\s]([A-Za-z]{3})[\-\/\s](\d{2,4})$/);
+      if (m1) {
+        const mon = MONTHS[m1[2].toLowerCase()];
+        if (mon !== undefined) {
+          let yr = parseInt(m1[3]);
+          if (yr < 100) yr += yr < 50 ? 2000 : 1900;
+          return new Date(yr, mon, parseInt(m1[1]));
+        }
+      }
+      // Mon-DD-YY or Mon DD YYYY: "Aug-1-24", "Aug 1 2024"
+      const m2 = s.match(/^([A-Za-z]{3})[\-\/\s](\d{1,2})[\-\/\s](\d{2,4})$/);
+      if (m2) {
+        const mon = MONTHS[m2[1].toLowerCase()];
+        if (mon !== undefined) {
+          let yr = parseInt(m2[3]);
+          if (yr < 100) yr += yr < 50 ? 2000 : 1900;
+          return new Date(yr, mon, parseInt(m2[2]));
+        }
+      }
+    }
+    return null;
+  }
+
+  const byMonth = {};
+  for (let i = dataStartRow; i < raw.length; i++) {
+    const row = raw[i]; if (!row) continue;
+    const dt = parseDate(row[cols.date]); if (!dt || isNaN(dt)) continue;
+    if (dt.getFullYear() < 2000 || dt.getFullYear() > 2100) continue;
+
+    const key   = dt.getFullYear() + '-' + String(dt.getMonth()+1).padStart(2,'0');
+    const label = dt.toLocaleString('default', {month:'short', year:'2-digit'});
+    if (!byMonth[key]) byMonth[key] = {key, label, total:0, paid:0, nonPaid:0, organic:0, google:0, pbApp:0, ppBanner:0, days:0, daily:[]};
+
+    const m   = byMonth[key];
+    const num = c => (c >= 0 && row[c] != null && !isNaN(+row[c])) ? +row[c] : 0;
+
+    const paid     = num(cols.paid);
+    const nonPaid  = num(cols.nonPaid);
+    const total    = inferTotal ? paid + nonPaid : num(cols.total);
+
+    m.paid     += paid;
+    m.nonPaid  += nonPaid;
+    m.total    += total;
+    m.organic  += num(cols.organic);
+    m.google   += num(cols.google);
+    m.pbApp    += num(cols.pbApp);
+    m.ppBanner += num(cols.ppBanner);
+    m.days++;
+    m.daily.push({
+      label: dt.getDate() + '/' + (dt.getMonth()+1),
+      total, paid, nonPaid,
+      organic:  num(cols.organic),
+      google:   num(cols.google),
+      pbApp:    num(cols.pbApp),
+      ppBanner: num(cols.ppBanner),
+    });
+  }
+
+  const result = Object.values(byMonth).sort((a,b) => a.key.localeCompare(b.key));
+  console.log('[PM Leads] parsed ' + result.length + ' months, total leads = ' + result.reduce((s,m)=>s+m.total,0));
+  return result;
+}
+
+/* ════════════════════════════════════════════════════════
+   TRAFFIC EXCEL PARSER (multi-file, column mapping)
+════════════════════════════════════════════════════════ */
+function detectTrafficCols(hdr){
+  // hdr is raw array — indices must match actual column positions (no filtering)
+  const lh=(hdr||[]).map(h=>h!=null?String(h).toLowerCase():'');
+  const fi=(...keys)=>lh.findIndex(h=>keys.some(k=>h.includes(k)));
+  return {
+    date:        fi('date'),
+    clicks:      fi('click'),
+    impressions: fi('impr','impression'),
+    sessions:    fi('sess','visit','user'),
+    ctr:         fi('ctr'),
+    source:      fi('source','channel','medium','referr'),
+  };
+}
+
+function findHeaderRow(ws){
+  const raw=XLSX.utils.sheet_to_json(ws,{header:1,defval:null});
+  for(let i=0;i<Math.min(raw.length,10);i++){
+    if((raw[i]||[]).some(c=>typeof c==='string'&&/date|click|impr|sess|visit/i.test(c))) return {raw,hdrRow:i};
+  }
+  return {raw,hdrRow:0};
+}
+
+function parseTrafficSheet(ws, colMap, hdrRow){
+  const raw=XLSX.utils.sheet_to_json(ws,{header:1,defval:null});
+  const startRow=(hdrRow!=null?hdrRow:0)+1;
+  const rows=[];
+  for(let i=startRow;i<raw.length;i++){
+    const row=raw[i];
+    if(!row) continue;
+    const rawDate=row[colMap.date];
+    if(rawDate==null||rawDate==='') continue;
+    let dt;
+    if(typeof rawDate==='number'){
+      const d=XLSX.SSF.parse_date_code(rawDate);
+      if(!d) continue;
+      dt=new Date(d.y,d.m-1,d.d);
+    } else { dt=new Date(rawDate); }
+    if(isNaN(dt)) continue;
+    const dateStr=dt.toISOString().split('T')[0];
+    const num=col=>(col>=0&&row[col]!=null&&row[col]!==''&&!isNaN(+row[col]))?+row[col]:0;
+    const str=col=>(col>=0&&row[col]!=null&&row[col]!=='')?String(row[col]).trim():'Unknown';
+    rows.push({
+      date:dateStr,
+      clicks:num(colMap.clicks),
+      impressions:num(colMap.impressions),
+      sessions:num(colMap.sessions),
+      ctr:num(colMap.ctr),
+      source:str(colMap.source),
+    });
+  }
+  return rows;
+}
+
+/* ════════════════════════════════════════════════════════
+   FILE QUEUE RENDERERS
+════════════════════════════════════════════════════════ */
+function renderLeadsQueue(){
+  const el=document.getElementById('leads-file-queue');
+  if(!LEADS_FILES.length){el.innerHTML='';return;}
+  el.innerHTML=LEADS_FILES.map((f,i)=>`
+    <div class="file-item">
+      <span class="file-item-icon">📊</span>
+      <span class="file-item-name" title="${f.name}">${f.name}</span>
+      <span class="file-item-status ${f.status}">${f.status==='loading'?'parsing…':f.status==='done'?`✔ ${f.months?.length||0} months`:`✗ ${f.error||'error'}`}</span>
+      <button class="file-item-remove" onclick="removeLeadsFile(${i})">✕</button>
+    </div>`).join('');
+  const done=LEADS_FILES.filter(f=>f.status==='done');
+  if(done.length){
+    const totalMonths=[...new Set(done.flatMap(f=>f.months.map(m=>m.key)))].length;
+    const statusEl=document.getElementById('leads-status');
+    statusEl.style.display='block';
+    statusEl.textContent=`✔ ${done.length}/${LEADS_FILES.length} file${LEADS_FILES.length>1?'s':''} loaded · ${totalMonths} unique months`;
+  }
+}
+
+function renderTrafficQueue(){
+  const el=document.getElementById('traffic-file-queue');
+  if(!TRAFFIC_FILES.length){el.innerHTML='';return;}
+  el.innerHTML=TRAFFIC_FILES.map((f,i)=>`
+    <div class="file-item">
+      <span class="file-item-icon">🌐</span>
+      <span class="file-item-name" title="${f.name}">${f.name}</span>
+      <span class="file-item-status ${f.status==='inspected'?'loading':f.status}">${f.status==='loading'?'reading…':f.status==='inspected'?'ready to map':f.status==='done'?`✔ ${f.rows?.length||0} rows`:`✗ ${f.error||'error'}`}</span>
+      <button class="file-item-remove" onclick="removeTrafficFile(${i})">✕</button>
+    </div>`).join('');
+  const done=TRAFFIC_FILES.filter(f=>f.status==='done');
+  if(done.length){
+    const totalRows=done.reduce((s,f)=>s+(f.rows?.length||0),0);
+    const statusEl=document.getElementById('traffic-status');
+    statusEl.style.display='block';
+    statusEl.textContent=`✔ ${done.length}/${TRAFFIC_FILES.length} file${TRAFFIC_FILES.length>1?'s':''} loaded · ${totalRows.toLocaleString()} rows`;
+  }
+}
+
+function removeLeadsFile(i){
+  LEADS_FILES.splice(i,1);
+  mergeAndSetLeads();
+  renderLeadsQueue();
+  if(!LEADS_FILES.length) document.getElementById('leads-status').style.display='none';
+}
+function removeTrafficFile(i){
+  TRAFFIC_FILES.splice(i,1);
+  mergeAndSetTraffic();
+  renderTrafficQueue();
+  if(!TRAFFIC_FILES.length){document.getElementById('traffic-status').style.display='none';document.getElementById('traffic-col-map').style.display='none';}
+}
+
+function mergeAndSetLeads(){
+  const allMonths={};
+  LEADS_FILES.filter(f=>f.status==='done').forEach(f=>{
+    f.months.forEach(m=>{
+      if(!allMonths[m.key]) allMonths[m.key]={...m};
+      else{const ex=allMonths[m.key];['total','paid','nonPaid','organic','google','pbApp','ppBanner'].forEach(k=>ex[k]+=m[k]);ex.days+=m.days;ex.daily=[...ex.daily,...m.daily];}
+    });
+  });
+  STATE.leadsMonths=Object.values(allMonths).sort((a,b)=>a.key.localeCompare(b.key));
+}
+
+function mergeAndSetTraffic(){
+  STATE.trafficDays=TRAFFIC_FILES.filter(f=>f.status==='done').flatMap(f=>f.rows||[]);
+  aggregateTraffic();
+}
+
+/* ════════════════════════════════════════════════════════
+   TRAFFIC AGGREGATION
+════════════════════════════════════════════════════════ */
+function aggregateTraffic() {
+  const byMonth={};
+  const bySrc={};
+  const byDate={};
+  STATE.trafficDays.forEach(row=>{
+    const dt=new Date(row.date);
+    if(isNaN(dt)) return;
+    const key=`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}`;
+    const abbr=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const label=`${abbr[dt.getMonth()]} ${String(dt.getFullYear()).slice(-2)}`;
+    if(!byMonth[key]) byMonth[key]={key,label,clicks:0,impressions:0,sessions:0,ctrSum:0,posSum:0,rows:0};
+    byMonth[key].clicks+=row.clicks||0;
+    byMonth[key].impressions+=row.impressions||0;
+    byMonth[key].sessions+=row.sessions||0;
+    byMonth[key].ctrSum+=(row.ctr||0);
+    if(row.position) byMonth[key].posSum+=(row.position||0);
+    byMonth[key].rows++;
+
+    // Group by "source" — if GSC pages format, source is a page path; group top pages
+    const src=row.source||'Unknown';
+    if(!bySrc[src]) bySrc[src]={name:src,clicks:0,impressions:0,sessions:0,posSum:0,posRows:0};
+    bySrc[src].clicks+=row.clicks||0;
+    bySrc[src].impressions+=row.impressions||0;
+    bySrc[src].sessions+=row.sessions||0;
+    if(row.position){bySrc[src].posSum+=row.position;bySrc[src].posRows++;}
+
+    // Also aggregate by date for daily charts
+    if(!byDate[row.date]) byDate[row.date]={date:row.date,clicks:0,impressions:0,sessions:0};
+    byDate[row.date].clicks+=row.clicks||0;
+    byDate[row.date].impressions+=row.impressions||0;
+    byDate[row.date].sessions+=row.sessions||0;
+  });
+  Object.values(byMonth).forEach(m=>{
+    m.ctr=m.rows?+(m.ctrSum/m.rows).toFixed(2):0;
+    m.avgPosition=m.rows?+(m.posSum/m.rows).toFixed(1):0;
+  });
+  STATE.trafficMonths=Object.values(byMonth).sort((a,b)=>a.key.localeCompare(b.key));
+  STATE.trafficByDate=Object.values(byDate).sort((a,b)=>a.date.localeCompare(b.date));
+
+  const srcColors=['#4fffb0','#60a5fa','#c084fc','#ffb347','#fb7185','#34d399','#f472b6','#a78bfa','#818cf8','#fbbf24'];
+  const srcArr=Object.values(bySrc).map(s=>({...s,avgPosition:s.posRows?+(s.posSum/s.posRows).toFixed(1):0}));
+  srcArr.sort((a,b)=>b.clicks-a.clicks);
+  // Limit to top 10 sources for display
+  if (STATE._gscPageSources && STATE._gscPageSources.length > 0) {
+    STATE.trafficSources    = STATE._gscPageSources.slice(0,10).map((s,i) => ({...s, sessions: s.clicks, color: srcColors[i % srcColors.length]}));
+    STATE.trafficSourcesAll = STATE._gscPageSources.map((s,i) => ({...s, sessions: s.clicks, color: srcColors[i % srcColors.length]}));
+  } else {
+    STATE.trafficSources    = srcArr.slice(0,10).map((s,i) => ({...s, color: srcColors[i % srcColors.length]}));
+    STATE.trafficSourcesAll = srcArr;
+  }
+}
+
+/* ════════════════════════════════════════════════════════
+   LEADS FILE HANDLING
+════════════════════════════════════════════════════════ */
+const dropLeads=document.getElementById('drop-zone-leads');
+const fileLeads=document.getElementById('file-input-leads');
+
+
+
+
+/* ════════════════════════════════════════════════════════
+   TRAFFIC FILE HANDLING
+════════════════════════════════════════════════════════ */
+
+/* ── Traffic parsing: GSC auto-detect + generic Excel ── */
+
+function buildTrafficColMapUI(wb){
+  const sel=document.getElementById('traffic-sheet-sel');
+  sel.innerHTML=wb.SheetNames.map((s,i)=>`<option value="${i}">${s}</option>`).join('');
+  const bestIdx=wb.SheetNames.findIndex(s=>/traffic|click|page|visit|session/i.test(s));
+  sel.selectedIndex=bestIdx>=0?bestIdx:0;
+  buildColMapGrid(wb,parseInt(sel.value));
+}
+
+function onTrafficSheetChange(){
+  buildColMapGrid(TRAFFIC_WB_PREVIEW,parseInt(document.getElementById('traffic-sheet-sel').value));
+}
+
+function buildColMapGrid(wb,sheetIdx){
+  const sn=wb.SheetNames[sheetIdx];
+  const ws=wb.Sheets[sn];
+  const raw=XLSX.utils.sheet_to_json(ws,{header:1,defval:null});
+  let hdrRow=0;
+  for(let i=0;i<Math.min(raw.length,10);i++){
+    if((raw[i]||[]).some(c=>typeof c==='string'&&/date|click|impr|sess|visit/i.test(c))){hdrRow=i;break;}
+  }
+  // IMPORTANT: use raw header with real indices — do NOT filter(Boolean)
+  const rawHdr=raw[hdrRow]||[];
+  const detected=detectTrafficCols(rawHdr);
+  // Build options using real column indices (i) so colMap is correct
+  const optHtml=['<option value="-1">— not mapped —</option>',
+    ...rawHdr.map((h,i)=>h!=null&&h!==''?`<option value="${i}">${h}</option>`:null).filter(Boolean)
+  ].join('');
+  const fields=[
+    {key:'date',      label:'Date column *'},
+    {key:'clicks',    label:'Clicks *'},
+    {key:'impressions',label:'Impressions'},
+    {key:'sessions',  label:'Sessions/Visits'},
+    {key:'ctr',       label:'CTR (%)'},
+    {key:'source',    label:'Source/Channel'},
+  ];
+  document.getElementById('col-map-grid').innerHTML=fields.map(f=>{
+    const detIdx=detected[f.key];
+    // Inject selected on the matching option
+    const opts=optHtml.replace(`value="${detIdx}"`,`value="${detIdx}" selected`);
+    return `<div class="col-map-row">
+      <label class="col-map-label">${f.label}</label>
+      <select class="col-map-sel" id="cmap-${f.key}">${opts}</select>
+    </div>`;
+  }).join('');
+  // Store detected hdrRow on the selector dataset for later use
+  document.getElementById('traffic-sheet-sel').dataset.hdrRow=hdrRow;
+}
+
+function getColMap(){
+  return ['date','clicks','impressions','sessions','ctr','source'].reduce((m,f)=>{
+    const el=document.getElementById('cmap-'+f);
+    m[f]=el?parseInt(el.value):-1;
+    return m;
+  },{});
+}
+
+function confirmLoadTraffic(){
+  const colMap=getColMap();
+  if(colMap.date<0){showError('Please map the Date column.');return;}
+  if(colMap.clicks<0){showError('Please map the Clicks column.');return;}
+  const sheetIdxEl=document.getElementById('traffic-sheet-sel');
+  const sheetIdx=parseInt(sheetIdxEl.value);
+  const hdrRow=parseInt(sheetIdxEl.dataset.hdrRow||'0');
+  let totalRows=0;
+  TRAFFIC_FILES.forEach(tf=>{
+    if(!tf.wb) return;
+    try{
+      // Use same sheetIdx if available, fallback to sheet 0
+      const sn=tf.wb.SheetNames[sheetIdx]||tf.wb.SheetNames[0];
+      tf.rows=parseTrafficSheet(tf.wb.Sheets[sn],colMap,hdrRow);
+      tf.status='done';
+      totalRows+=tf.rows.length;
+    }catch(e){tf.status='error';tf.error=e.message;}
+  });
+  mergeAndSetTraffic();
+  renderTrafficQueue();
+  document.getElementById('traffic-col-map').style.display='none';
+  if(totalRows===0){
+    showError('Loaded but parsed 0 rows — check your column mapping and that the Date column contains valid dates.');
+  } else {
+    showSuccess(`Traffic data loaded ✔ — ${totalRows.toLocaleString()} rows`);
+    
+  }
+}
+
+/* ════════════════════════════════════════════════════
+   PIPELINE — simple 3-stage flow
+════════════════════════════════════════════════════ */
+let PIPELINE_STAGE = 1;
+
+/* ─── Pipeline navigation ─── */
+function setPip(n) {
+  PIPELINE_STAGE = n;
+  [1,2,3].forEach(i => {
+    const s = document.getElementById('pip-step-' + i);
+    if (s) { s.classList.toggle('active', i===n); s.classList.toggle('done', i<n); }
+    const p = document.getElementById('stage-' + i);
+    if (p) p.style.display = (i===n) ? 'block' : 'none';
+  });
+}
+function goToStage1() { setPip(1); }
+function goToStage2() {
+  setPip(2);
+  const c = document.getElementById('l-carry');
+  if (c) {
+    if (STATE.trafficDays.length > 0) {
+      const tc = STATE.trafficMonths.reduce((a,m)=>a+m.clicks,0);
+      c.style.display = 'block';
+      c.textContent = '✔ Traffic loaded: ' + fmtN(tc) + ' clicks · ' + STATE.trafficMonths.length + ' months';
+    } else { c.style.display = 'none'; }
+  }
+}
+function skipStage1() {
+  STATE.trafficDays=[]; STATE.trafficMonths=[]; STATE.trafficSources=[]; STATE.trafficByDate=[];
+  goToStage2();
+}
+function skipStage2() { STATE.leadsMonths=[]; launchDashboard(); }
+function launchDashboard() {
+  if (!STATE.trafficDays.length && !STATE.leadsMonths.length) { showError('No data loaded.'); return; }
+  setPip(3);
+  setTimeout(buildDashboard, 80);
+}
+function loadDemoData() {
+  const demo = generateDemoData();
+  STATE.trafficDays = demo.trafficDays;
+  STATE.leadsMonths = demo.leadsMonths;
+  aggregateTraffic();
+  buildDashboard();
+}
+
+/* ─── Helpers ─── */
+function tLog(msg) {
+  const el = document.getElementById('t-debug');
+  if (el) { el.style.display='block'; el.textContent += msg + '\n'; el.scrollTop=el.scrollHeight; }
+  console.log('[PM]', msg);
+}
+function mkKpi(id, val, lbl) {
+  return '<div class="sum-kpi" id="'+id+'"><div class="sum-kpi-val">'+val+'</div><div class="sum-kpi-label">'+lbl+'</div></div>';
+}
+function resetDash() {
+  Object.values(STATE.charts).forEach(c=>{try{c.destroy();}catch(e){}});
+  STATE = {leadsMonths:[],trafficDays:[],trafficMonths:[],trafficSources:[],trafficByDate:[],analysis:null,charts:{},cmpChartType:'bar'};
+  LEADS_FILES.length=0; TRAFFIC_FILES.length=0; TRAFFIC_WB_PREVIEW=null;
+  document.getElementById('dashboard').style.display='none';
+  document.getElementById('upload-screen').style.display='flex';
+  ['t-result','t-error','t-debug','traffic-col-map','l-result','l-error'].forEach(id=>{
+    const el=document.getElementById(id); if(el){el.style.display='none'; el.textContent='';}
+  });
+  const b1=document.getElementById('btn-to-stage2'); if(b1) b1.disabled=true;
+  const b2=document.getElementById('btn-launch');    if(b2) b2.disabled=true;
+  try{document.querySelector('.tab-btn').click();}catch(e){}
+  setPip(1);
+}
+
+/* ════════════════════════════════════════════
+   DATE PARSING
+   XLSX.js raw:true returns date serials as JS numbers (e.g. 45645)
+   Excel epoch = Dec 30 1899, JS epoch = Jan 1 1970 (diff = 25569 days)
+════════════════════════════════════════════ */
+function xlDateToISO(val) {
+  if (val == null || val === '') return null;
+  // Number (XLSX.js raw serial)
+  if (typeof val === 'number' && isFinite(val)) {
+    const n = Math.floor(val);
+    if (n > 25569 && n < 60000) {          // roughly 1970–2064
+      const d = new Date((n - 25569) * 86400000);
+      return d.toISOString().slice(0,10);
+    }
+  }
+  // String that looks like a number (shouldn't happen with XLSX.js but just in case)
+  if (typeof val === 'string') {
+    const s = val.trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0,10);   // already ISO
+    const asN = +s;
+    if (!isNaN(asN) && asN > 25569 && asN < 60000) {
+      const d = new Date((Math.floor(asN) - 25569) * 86400000);
+      return d.toISOString().slice(0,10);
+    }
+    const d = new Date(s);
+    if (!isNaN(d) && d.getFullYear() > 1990) return d.toISOString().slice(0,10);
+  }
+  if (val instanceof Date && !isNaN(val)) return val.toISOString().slice(0,10);
+  return null;
+}
+
+/* ════════════════════════════════════════════
+   SHEET PARSER
+   Works for GSC Pages sheet and any generic traffic sheet
+════════════════════════════════════════════ */
+function parseGSCWorkbook(wb) {
+  // Get export start date from Filters sheet
+  let startDate = null;
+  const fSn = wb.SheetNames.find(s => s.toLowerCase() === 'filters');
+  if (fSn) {
+    const fRows = XLSX.utils.sheet_to_json(wb.Sheets[fSn], {header:1, defval:null, raw:false});
+    for (const row of fRows) {
+      if (row && row[0] && String(row[0]).toLowerCase() === 'date' && row[1]) {
+        const dateStr = String(row[1]).split('-')[0].trim(); // "Dec 19, 2024-Feb 28, 2026" → "Dec 19, 2024"
+        const d = new Date(dateStr);
+        if (!isNaN(d)) { startDate = d; tLog('GSC start date: ' + d.toISOString().slice(0,10)); break; }
+      }
+    }
+  }
+
+  // Parse Chart sheet → daily time series (no date column, sequential from startDate)
+  const chartSn = wb.SheetNames.find(s => s.toLowerCase() === 'chart');
+  let dailyRows = [];
+  if (chartSn) {
+    const raw = XLSX.utils.sheet_to_json(wb.Sheets[chartSn], {header:1, defval:null, raw:true});
+    const hdr = (raw[0] || []).map(h => (h || '').toString().toLowerCase());
+    const iC = hdr.findIndex(h => h.includes('click'));
+    const iI = hdr.findIndex(h => h.includes('impr'));
+    const iT = hdr.findIndex(h => h.includes('ctr'));
+    const iP = hdr.findIndex(h => h.includes('pos'));
+    tLog('Chart hdr: ' + hdr.join(', ') + ' | iC=' + iC + ' iI=' + iI);
+    const base = startDate || new Date('2024-01-01');
+    for (let i = 1; i < raw.length; i++) {
+      const r = raw[i]; if (!r) continue;
+      const d = new Date(base); d.setDate(base.getDate() + (i - 1));
+      const n = c => (c >= 0 && r[c] != null && !isNaN(+r[c])) ? +r[c] : 0;
+      let ctr = n(iT); if (ctr > 0 && ctr <= 1) ctr = +(ctr * 100).toFixed(2);
+      dailyRows.push({date: d.toISOString().slice(0,10), clicks: n(iC), impressions: n(iI),
+                      sessions: n(iC), ctr, source: 'Organic Search', position: n(iP)});
+    }
+    tLog('Chart rows: ' + dailyRows.length);
+  }
+
+  // Parse Pages sheet → per-page source breakdown for attribution
+  const pagesSn = wb.SheetNames.find(s => s.toLowerCase() === 'pages');
+  if (pagesSn) {
+    const raw = XLSX.utils.sheet_to_json(wb.Sheets[pagesSn], {header:1, defval:null, raw:true});
+    let pHdrIdx=0;
+    for (let ri=0;ri<Math.min(raw.length,5);ri++) {
+      if ((raw[ri]||[]).some(c=>typeof c==='string'&&c.trim().length>2)){pHdrIdx=ri;break;}
+    }
+    const hdr=(raw[pHdrIdx]||[]).map(h=>(h||'').toString().toLowerCase());
+    tLog('Pages hdr['+pHdrIdx+']: '+hdr.join(', '));
+    const iU=hdr.findIndex(h=>h.includes('page')||h.includes('url')||h.includes('top'));
+    const iC=hdr.findIndex(h=>h.includes('click'));
+    const iI = hdr.findIndex(h => h.includes('impr'));
+    const iP = hdr.findIndex(h => h.includes('pos'));
+    if (iU >= 0 && iC >= 0) {
+      const pages = [];
+      for (let i = 1; i < raw.length; i++) {
+        const r = raw[i]; if (!r) continue;
+        let name = r[iU] ? String(r[iU]).trim() : '';
+        try { name = new URL(name).pathname || '/'; } catch(_) {}
+        const n = c => (c >= 0 && r[c] != null && !isNaN(+r[c])) ? +r[c] : 0;
+        pages.push({name, clicks: n(iC), impressions: n(iI), sessions: n(iC), position: n(iP)});
+      }
+      STATE._gscPageSources = pages;
+      tLog('Page sources: ' + pages.length);
+    }
+  }
+
+  // Fallback: if no Chart sheet, use Pages sheet rows as single-day data
+  if (dailyRows.length === 0) {
+    tLog('No Chart sheet found, falling back to parseSheet on available sheets');
+    const trySheets = ['Pages','Queries'].filter(s => wb.SheetNames.includes(s));
+    for (const sn of trySheets) {
+      const rows = parseSheet(wb.Sheets[sn]);
+      if (rows.length > 0) { dailyRows = rows; break; }
+    }
+  }
+
+  return dailyRows;
+}
+
+function parseSheet(ws) {
+  const raw = XLSX.utils.sheet_to_json(ws, {header:1, defval:null, raw:true});
+  if (!raw || raw.length < 2) return [];
+
+  // Find header row: first row containing recognisable column name strings
+  let hdrIdx = 0;
+  for (let i = 0; i < Math.min(raw.length, 8); i++) {
+    if ((raw[i]||[]).some(c => typeof c === 'string' && /date|click|impr|page|query|sess/i.test(c))) {
+      hdrIdx = i; break;
+    }
+  }
+
+  const hdr = (raw[hdrIdx]||[]).map(h => (h != null ? String(h) : '').toLowerCase().trim());
+  const col = (...keys) => hdr.findIndex(h => keys.some(k => h.includes(k)));
+
+  const iDate  = col('date');
+  const iClick = col('click');
+  const iImpr  = col('impr');
+  const iCtr   = col('ctr');
+  const iPos   = col('pos');
+  const iPage  = col('top page','page','url','query');
+
+  tLog('  hdrIdx='+hdrIdx+' iDate='+iDate+' iClick='+iClick+' hdr='+JSON.stringify(hdr));
+  if (iDate < 0 || iClick < 0) { tLog('  SKIP: missing date or click column'); return []; }
+
+  const rows = [];
+  for (let i = hdrIdx + 1; i < raw.length; i++) {
+    const r = raw[i]; if (!r) continue;
+    const dateStr = xlDateToISO(r[iDate]);
+    if (!dateStr) continue;
+    const num = c => (c >= 0 && r[c] != null && !isNaN(+r[c])) ? +r[c] : 0;
+    let ctr = num(iCtr);
+    if (ctr > 0 && ctr <= 1) ctr = +(ctr * 100).toFixed(2);
+    let src = (iPage >= 0 && r[iPage]) ? String(r[iPage]).trim() : 'Organic Search';
+    try { src = new URL(src).pathname || src; } catch(_) {}
+    rows.push({ date:dateStr, clicks:num(iClick), impressions:num(iImpr),
+                sessions:num(iClick), ctr, source:src, position:+num(iPos).toFixed(1) });
+  }
+  return rows;
+}
+
+/* ════════════════════════════════════════════
+   TRAFFIC FILE HANDLER
+════════════════════════════════════════════ */
+document.getElementById('t-input').addEventListener('change', async function(e) {
+  const files = [...e.target.files];
+  this.value = '';
+  if (!files.length) return;
+
+  const idle    = document.getElementById('t-idle');
+  const loading = document.getElementById('t-loading');
+  const result  = document.getElementById('t-result');
+  const errEl   = document.getElementById('t-error');
+  const debug   = document.getElementById('t-debug');
+
+  idle.style.display    = 'none';
+  loading.style.display = 'block';
+  result.style.display  = 'none';
+  errEl.style.display   = 'none';
+  if (debug) { debug.textContent = ''; debug.style.display = 'none'; }
+  document.getElementById('traffic-col-map').style.display = 'none';
+
+  let allRows = [];
+  let needsMapping = null;
+
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      document.getElementById('t-loading-msg').textContent = 'Reading ' + file.name + '…';
+      tLog('File: ' + file.name + ' (' + file.size + ' bytes)');
+
+      const buf = await file.arrayBuffer();
+      tLog('Buffer: ' + buf.byteLength + ' bytes');
+
+      const wb = XLSX.read(new Uint8Array(buf), {type:'array'});
+      tLog('Sheets: ' + wb.SheetNames.join(', '));
+
+      // Detect GSC: has "Queries" sheet OR has both "Pages" and "Devices"
+      const lc = wb.SheetNames.map(s => s.toLowerCase());
+      const isGSC = lc.includes('queries') || (lc.includes('pages') && lc.includes('devices'));
+      tLog('isGSC: ' + isGSC);
+
+      if (isGSC) {
+        const rows = parseGSCWorkbook(wb);
+        tLog('GSC rows: ' + rows.length);
+        if (rows.length > 0) allRows = allRows.concat(rows);
+      } else {
+        // Try every sheet, take first one with data
+        for (const sn of wb.SheetNames) {
+          tLog('Trying sheet: ' + sn);
+          const rows = parseSheet(wb.Sheets[sn]);
+          tLog('  → ' + rows.length + ' rows');
+          if (rows.length > 0) { allRows = allRows.concat(rows); break; }
+        }
+        if (allRows.length === 0) { needsMapping = wb; TRAFFIC_WB_PREVIEW = wb; }
+      }
+    }
+  } catch(err) {
+    tLog('EXCEPTION: ' + err.message);
+    errEl.textContent = 'Error: ' + err.message;
+    errEl.style.display = 'block';
+  } finally {
+    loading.style.display = 'none';
+    idle.style.display    = 'block';
+  }
+
+  if (needsMapping) {
+    buildTrafficColMapUI(needsMapping);
+    document.getElementById('traffic-col-map').style.display = 'block';
+  }
+
+  if (allRows.length > 0) {
+    tLog('Total rows: ' + allRows.length);
+    TRAFFIC_FILES.length = 0;
+    TRAFFIC_FILES.push({status:'done', rows: allRows});
+    mergeAndSetTraffic();
+
+    const tc = STATE.trafficMonths.reduce((a,m)=>a+m.clicks,0);
+    result.style.display = 'block';
+    result.innerHTML = '<div class="summary-bar">' +
+      mkKpi('sum-t-clicks',  fmtN(tc), 'TOTAL CLICKS') +
+      mkKpi('sum-t-impr',    fmtN(STATE.trafficMonths.reduce((a,m)=>a+m.impressions,0)), 'IMPRESSIONS') +
+      mkKpi('sum-t-months',  STATE.trafficMonths.length, 'MONTHS') +
+      mkKpi('sum-t-sources', STATE.trafficSources.length, 'SOURCES') +
+    '</div>';
+    document.getElementById('btn-to-stage2').disabled = false;
+  } else if (!needsMapping) {
+    tLog('0 rows parsed from all sheets');
+    errEl.textContent = '⚠ Could not parse any rows. See debug log above.';
+    errEl.style.display = 'block';
+  }
+});
+
+/* drag/drop for traffic */
+(function(){
+  const dz = document.getElementById('t-dropzone');
+  if (!dz) return;
+  dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('drag-over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('drag-over');
+    const files = [...e.dataTransfer.files].filter(f => /\.xlsx?$/i.test(f.name));
+    if (files.length) document.getElementById('t-input').dispatchEvent(
+      Object.assign(new Event('change'), {target: {files, value:''}})
+    );
+  });
+})();
+
+/* ════════════════════════════════════════════
+   LEADS FILE HANDLER
+════════════════════════════════════════════ */
+document.getElementById('l-input').addEventListener('change', async function(e) {
+  const files = [...e.target.files];
+  this.value = '';
+  if (!files.length) return;
+
+  const idle    = document.getElementById('l-idle');
+  const loading = document.getElementById('l-loading');
+  const result  = document.getElementById('l-result');
+  const errEl   = document.getElementById('l-error');
+
+  idle.style.display    = 'none';
+  loading.style.display = 'block';
+  result.style.display  = 'none';
+  errEl.style.display   = 'none';
+
+  let allMonths = [];
+
+  try {
+    for (let i = 0; i < files.length; i++) {
+      document.getElementById('l-loading-msg').textContent = 'Reading ' + files[i].name + '…';
+      const buf    = await files[i].arrayBuffer();
+      const months = await parseLeadsWorkbook(buf);
+      allMonths    = allMonths.concat(months);
+    }
+  } catch(err) {
+    console.error('[PM Leads] Exception:', err);
+    errEl.textContent = 'Error: ' + err.message;
+    errEl.style.display = 'block';
+  } finally {
+    loading.style.display = 'none';
+    idle.style.display    = 'block';
+  }
+
+  if (allMonths.length > 0) {
+    // Merge duplicate months
+    const byKey = {};
+    allMonths.forEach(m => {
+      if (!byKey[m.key]) byKey[m.key] = {...m};
+      else { byKey[m.key].total+=m.total; byKey[m.key].paid+=m.paid;
+             byKey[m.key].nonPaid+=m.nonPaid; byKey[m.key].organic+=m.organic; }
+    });
+    STATE.leadsMonths = Object.values(byKey).sort((a,b) => a.key.localeCompare(b.key));
+
+    const tl = STATE.leadsMonths.reduce((a,m)=>a+m.total,0);
+    result.style.display = 'block';
+    result.innerHTML = '<div class="summary-bar">' +
+      mkKpi('sl-total',   fmtN(tl), 'TOTAL LEADS') +
+      mkKpi('sl-paid',    fmtN(STATE.leadsMonths.reduce((a,m)=>a+m.paid,0)),    'PAID') +
+      mkKpi('sl-months',  STATE.leadsMonths.length,                              'MONTHS') +
+      mkKpi('sl-organic', fmtN(STATE.leadsMonths.reduce((a,m)=>a+m.organic,0)), 'ORGANIC') +
+    '</div>';
+    document.getElementById('btn-launch').disabled = false;
+  } else {
+    if (errEl.style.display !== 'block') {
+      errEl.textContent = '⚠ No rows parsed. Make sure the file has a sheet with daily lead data and a Date column.';
+      errEl.style.display = 'block';
+    }
+  }
+});
+
+/* drag/drop for leads */
+(function(){
+  const dz = document.getElementById('l-dropzone');
+  if (!dz) return;
+  dz.addEventListener('dragover',  e => { e.preventDefault(); dz.classList.add('drag-over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('drag-over');
+    const files = [...e.dataTransfer.files].filter(f => /\.xlsx?$/i.test(f.name));
+    if (files.length) document.getElementById('l-input').dispatchEvent(
+      Object.assign(new Event('change'), {target: {files, value:''}})
+    );
+  });
+})();
+
+/* ════════════════════════════════════════════════════════
+   ANALYSIS ENGINE
+════════════════════════════════════════════════════════ */
+function runAnalysis() {
+  const lm=STATE.leadsMonths;
+  const tm=STATE.trafficMonths;
+  if(!lm.length&&!tm.length) return null;
+
+  const curr=lm.length?lm[lm.length-1]:null;
+  const prev=lm.length>1?lm[lm.length-2]:null;
+  const currT=tm.length?tm[tm.length-1]:null;
+  const prevT=tm.length>1?tm[tm.length-2]:null;
+
+  // MoM for leads
+  const leadsMoM=lm.slice(1).map((m,i)=>{
+    const p=lm[i];
+    return {label:m.label,totalChg:pctChg(m.total,p.total),paidChg:pctChg(m.paid,p.paid),
+      organicChg:pctChg(m.organic,p.organic),nonPaidChg:pctChg(m.nonPaid,p.nonPaid)};
+  });
+
+  // MoM for traffic
+  const trafficMoM=tm.slice(1).map((m,i)=>{
+    const p=tm[i];
+    return {label:m.label,clicksChg:pctChg(m.clicks,p.clicks),
+      impressionsChg:pctChg(m.impressions,p.impressions),sessionsChg:pctChg(m.sessions,p.sessions)};
+  });
+
+  // Forecasts — daily run-rate based (avg leads/day and clicks/day per month)
+  const leadsDays = lm.map(m => m.days || 30);
+  const trafficDaysCounts = tm.map(m => m.rows || 30);
+  const forecastLeads  = lm.length>=3 ? forecastNext(lm.map(m=>m.total), leadsDays) : null;
+  const forecastClicks = tm.length>=3 ? forecastNext(tm.map(m=>m.clicks), trafficDaysCounts) : null;
+  const forecastImpr   = tm.length>=3 ? forecastNext(tm.map(m=>m.impressions), trafficDaysCounts) : null;
+  const nextLabels = lm.length ? getNextMonthLabels(lm[lm.length-1].label,3)
+                   : tm.length ? getNextMonthLabels(tm[tm.length-1].label,3) : [];
+
+  // Attribution: estimate leads per traffic source using proportional split
+  const totalSess=STATE.trafficSources.reduce((s,src)=>s+src.sessions,0);
+  // Use total leads across ALL months for attribution (not just latest month)
+  const totalLeadsAll=STATE.leadsMonths.reduce((s,m)=>s+m.total,0);
+  const leadAttribution=STATE.trafficSources.map(src=>{
+    const share=totalSess?src.sessions/totalSess:0;
+    const estLeads=totalLeadsAll>0?Math.round(totalLeadsAll*share):
+                   curr?Math.round(curr.total*share):0;
+    const convRate=src.sessions?+(estLeads/src.sessions*100).toFixed(2):0;
+    return {...src,share,estLeads,convRate};
+  });
+
+  // Insights
+  const insights=[];
+  if(curr&&prev){
+    const chg=pctChg(curr.total,prev.total);
+    insights.push({icon:chg>=0?'📈':'📉',title:'Lead Volume MoM',
+      body:`Total leads moved from <strong>${fmtN(prev.total)}</strong> (${prev.label}) to <strong>${fmtN(curr.total)}</strong> (${curr.label}): <strong>${fmtP(chg)}</strong>. Paid: ${fmtP(pctChg(curr.paid,prev.paid))}, Organic: ${fmtP(pctChg(curr.organic,prev.organic))}.`,
+      severity:chg<-10?'critical':chg<0?'warning':chg>10?'positive':'neutral'});
+  }
+  if(currT&&prevT){
+    const chg=pctChg(currT.clicks,prevT.clicks);
+    insights.push({icon:'🖱️',title:'Click Trend',
+      body:`Clicks ${chg>=0?'grew':'fell'} <strong>${fmtP(chg)}</strong> from ${prevT.label} to ${currT.label} (${fmtN(prevT.clicks)} → <strong>${fmtN(currT.clicks)}</strong>). Impressions: ${fmtP(pctChg(currT.impressions,prevT.impressions))}.`,
+      severity:chg<-10?'critical':chg<0?'warning':chg>10?'positive':'neutral'});
+  }
+  if(curr&&totalSess>0){
+    const topSrc=leadAttribution[0];
+    insights.push({icon:'🔗',title:'Top Lead Source',
+      body:`<strong>${topSrc?.name}</strong> drives an estimated <strong>${fmtN(topSrc?.estLeads)}</strong> leads/month (${(topSrc?.share*100).toFixed(0)}% of traffic). Conversion rate: <strong>${topSrc?.convRate}%</strong>. Invest here for highest ROI.`,
+      severity:'positive'});
+  }
+  if(lm.length>=6){
+    const mom3=momentum3(lm.map(m=>m.total));
+    insights.push({icon:mom3>5?'🔥':mom3<-5?'🧊':'🎯',title:'3-Month Momentum',
+      body:`Lead momentum (latest 3M avg vs prior 3M): <strong>${fmtP(mom3)}</strong>. ${mom3>10?'Strong acceleration — good time to scale.':mom3<-10?'Decelerating — investigate root cause.':'Stable momentum.'}`,
+      severity:mom3<-10?'critical':mom3<-5?'warning':mom3>10?'positive':'neutral'});
+  }
+  if(curr){
+    const paidShare=curr.total?curr.paid/curr.total*100:0;
+    insights.push({icon:paidShare>60?'⚠️':'⚖️',title:'Paid vs Organic Balance',
+      body:`Current paid share: <strong>${paidShare.toFixed(1)}%</strong>. Organic: <strong>${(100-paidShare).toFixed(1)}%</strong>. ${paidShare>65?'Heavy paid reliance — CAC risk if budgets are cut.':paidShare<35?'Strong organic base — good long-term signal.':'Healthy balance.'}`,
+      severity:paidShare>70?'critical':paidShare>60?'warning':paidShare<40?'positive':'neutral'});
+  }
+
+  const recos=[];
+  if(curr&&prev){
+    const organicChg=pctChg(curr.organic,prev.organic);
+    recos.push(organicChg<-5
+      ?{priority:'P0',title:'Reverse Organic Lead Decline',body:`Organic leads fell ${fmtP(organicChg)} MoM. Audit SEO health, keyword rankings, and content freshness. Prioritise fixing any technical issues before investing in paid.`}
+      :{priority:'P1',title:'Scale Organic Growth',body:`Organic is at ${fmtN(curr.organic)} leads — build on this with a structured SEO + content programme targeting your top-converting keywords.`});
+  }
+  if(leadAttribution.length>0){
+    const top=leadAttribution[0];
+    recos.push({priority:'P1',title:`Double Down on ${top.name}`,body:`${top.name} drives ~${fmtN(top.estLeads)} leads/month at ${top.convRate}% conversion. A 20% session increase here could yield ~${fmtN(Math.round(top.estLeads*0.2))} additional leads/month.`});
+  }
+  recos.push({priority:'P2',title:'Set MoM Conversion Rate Targets',body:'Implement monthly conversion rate tracking per source. Even a 1% improvement in conversion rate across all sessions can dramatically reduce CAC and boost lead volume without additional spend.'});
+
+  // Headline
+  let headline='Your data is loaded and analysed.';
+  if(curr&&prev){
+    const chg=pctChg(curr.total,prev.total);
+    headline=`${curr.label}: ${fmtN(curr.total)} total leads (${fmtP(chg)} MoM). ${chg>=0?'Growth sustained':'Decline detected'} — ${insights[0]?.severity==='critical'?'immediate action needed.':'review insights.'}`;
+  } else if(currT&&prevT){
+    headline=`Traffic ${fmtP(pctChg(currT.clicks,prevT.clicks))} clicks MoM · ${fmtP(pctChg(currT.impressions,prevT.impressions))} impressions MoM. `;
+  }
+
+  return {headline,insights,recos,leadsMoM,trafficMoM,forecastLeads,forecastClicks,forecastImpr,nextLabels,leadAttribution,curr,prev,currT,prevT};
+}
+
+/* ════════════════════════════════════════════════════════
+   BUILD DASHBOARD
+════════════════════════════════════════════════════════ */
+
+function loadDemoData() {
+  const demo = generateDemoData();
+  STATE.trafficDays  = demo.trafficDays;
+  STATE.leadsMonths  = demo.leadsMonths;
+  aggregateTraffic();
+  buildDashboard();
+}
+function buildDashboard() {
+  Object.values(STATE.charts).forEach(c=>{try{c.destroy();}catch(e){}});
+  STATE.charts={};
+  STATE.analysis=runAnalysis();
+  const an=STATE.analysis;
+
+  document.getElementById('upload-screen').style.display='none';
+  document.getElementById('dashboard').style.display='block';
+
+  // Meta
+  const parts=[];
+  if(STATE.leadsMonths.length) parts.push(`${STATE.leadsMonths.length} months leads`);
+  if(STATE.trafficMonths.length) parts.push(`${STATE.trafficMonths.length} months traffic`);
+  document.getElementById('dash-meta').textContent=parts.join(' · ')||'Demo data';
+
+  // AI Banner
+  if(an){
+    document.getElementById('ai-headline').textContent=an.headline;
+    document.getElementById('ai-banner').style.display='flex';
+    const risk=an.insights.find(i=>i.severity==='critical');
+    if(risk){document.getElementById('ai-risk').textContent='⚠ '+risk.title;document.getElementById('ai-risk').style.display='';}
+  }
+
+  populateCompareSelects();
+  buildOverview();
+  buildAttribution();
+  buildMoM();
+  buildLeadsTab();
+  buildTrafficTab();
+  buildForecast();
+  buildInsights();
+  initAskTab();
+}
+
+/* ─── OVERVIEW ─── */
+function buildOverview() {
+  const an=STATE.analysis;
+  const curr=an?.curr, prev=an?.prev, currT=an?.currT, prevT=an?.prevT;
+
+  // KPIs (8 cards)
+  const kpis=[
+    {label:'Total Leads',value:fmtN(curr?.total),delta:an?pctChg(curr?.total,prev?.total):null,c:'var(--accent)'},
+    {label:'Paid Leads',value:fmtN(curr?.paid),delta:an?pctChg(curr?.paid,prev?.paid):null,c:'var(--paid)'},
+    {label:'Organic Leads',value:fmtN(curr?.organic),delta:an?pctChg(curr?.organic,prev?.organic):null,c:'var(--organic)'},
+    {label:'Non-Paid',value:fmtN(curr?.nonPaid),delta:an?pctChg(curr?.nonPaid,prev?.nonPaid):null,c:'var(--nonpaid)'},
+    {label:'Clicks',value:fmtN(currT?.clicks),delta:an?pctChg(currT?.clicks,prevT?.clicks):null,c:'var(--clicks)'},
+    {label:'Impressions',value:fmtN(currT?.impressions),delta:an?pctChg(currT?.impressions,prevT?.impressions):null,c:'var(--impressions)'},
+    {label:'Sessions',value:fmtN(currT?.sessions),delta:an?pctChg(currT?.sessions,prevT?.sessions):null,c:'var(--sessions)'},
+    {label:'Avg CTR',value:currT?(currT.ctr<1?(currT.ctr*100).toFixed(2):currT.ctr.toFixed(2))+'%':'—',delta:an?pctChg(currT?.ctr,prevT?.ctr):null,c:'var(--traffic)'},
+  ];
+  document.getElementById('kpi-grid-overview').innerHTML=kpis.map(k=>{
+    const pos=k.delta!=null&&k.delta>=0;
+    return `<div class="kpi-card" style="--c:${k.c}">
+      <div class="kpi-label">${k.label}</div>
+      <div class="kpi-value">${k.value||'—'}</div>
+      <div class="kpi-sub">${k.delta!=null?`<span class="delta ${pos?'up':'dn'}">${pos?'▲':'▼'} ${Math.abs(k.delta).toFixed(1)}% MoM</span>`:'<span style="color:var(--muted)">—</span>'}</div>
+    </div>`;
+  }).join('');
+
+  // Traffic trend chart
+  const byDateArr=STATE.trafficByDate||[];
+  if(byDateArr.length>0){
+    const recentDays=byDateArr.slice(-60);
+    const dates=recentDays.map(d=>d.date);
+    const labels=recentDays.map(d=>{const dt=new Date(d.date);return `${dt.getMonth()+1}/${dt.getDate()}`;});
+    destroyChart('traffic-trend');
+    STATE.charts['traffic-trend']=new Chart(document.getElementById('chart-traffic-trend'),{
+      type:'line',
+      data:{labels,datasets:[
+        {label:'Impressions',data:recentDays.map(d=>d.impressions),borderColor:C.impressions,backgroundColor:C.impressions+'20',fill:true,tension:.4,pointRadius:0,borderWidth:2},
+        {label:'Clicks',data:recentDays.map(d=>d.clicks),borderColor:C.clicks,backgroundColor:C.clicks+'25',fill:true,tension:.4,pointRadius:0,borderWidth:2,yAxisID:'y2'},
+      ]},
+      options:{responsive:true,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:C.muted,font:{size:9},boxWidth:12}},tooltip:tipCfg},
+        scales:{x:{grid:gridCfg,ticks:{...tickCfg,maxTicksLimit:8}},y:{grid:gridCfg,ticks:tickCfg,title:{display:true,text:'Impressions',color:C.muted,font:{size:9}}},
+          y2:{position:'right',grid:{display:false},ticks:tickCfg,title:{display:true,text:'Clicks',color:C.muted,font:{size:9}}}}}
+    });
+  }
+
+  // Leads trend
+  const lm=STATE.leadsMonths;
+  if(lm.length>0){
+    destroyChart('leads-trend');
+    STATE.charts['leads-trend']=new Chart(document.getElementById('chart-leads-trend'),{
+      type:'bar',
+      data:{labels:lm.map(m=>m.label),datasets:[
+        {label:'Paid',data:lm.map(m=>m.paid),backgroundColor:C.paid+'cc',stack:'a'},
+        {label:'Organic',data:lm.map(m=>m.organic),backgroundColor:C.organic+'cc',stack:'a'},
+        {label:'Other Non-Paid',data:lm.map(m=>Math.max(0,m.nonPaid-m.organic)),backgroundColor:C.nonpaid+'cc',stack:'a'},
+      ]},
+      options:{responsive:true,plugins:{legend:{labels:{color:C.muted,font:{size:9},boxWidth:10}},tooltip:tipCfg},
+        scales:{x:{grid:gridCfg,ticks:tickCfg,stacked:true},y:{grid:gridCfg,ticks:tickCfg,stacked:true}}}
+    });
+  }
+
+  // Source bars
+  buildSourceBars('source-bars-overview');
+}
+
+function buildSourceBars(containerId) {
+  const srcs=STATE.trafficSources;
+  if(!srcs.length){document.getElementById(containerId).innerHTML='<p style="color:var(--muted);font-size:12px;text-align:center;padding:20px;">No traffic source data loaded.</p>';return;}
+  const maxSess=Math.max(...srcs.map(s=>s.sessions));
+  document.getElementById(containerId).innerHTML=srcs.map(s=>{
+    const pct=maxSess?Math.round(s.sessions/maxSess*100):0;
+    return `<div class="source-bar-wrap">
+      <div class="source-bar-row">
+        <span style="color:var(--text);font-size:12px;font-weight:600;">${s.name}</span>
+        <span style="color:var(--muted);font-size:11px;font-family:'DM Mono',monospace;">${fmtN(s.sessions)} sess · ${fmtN(s.clicks)} clicks · ${fmtN(s.impressions)} impr</span>
+      </div>
+      <div class="source-bar-bg"><div class="source-bar-fill" style="width:${pct}%;background:${s.color};"></div></div>
+    </div>`;
+  }).join('');
+}
+
+/* ─── ATTRIBUTION ─── */
+function buildAttribution() {
+  const an=STATE.analysis;
+  if(!an) { console.warn('[Attribution] no analysis'); return; }
+  const la=an.leadAttribution;
+  const curr=an.curr;
+  console.log('[Attribution] sources:', STATE.trafficSources.length,
+    'leadsMonths:', STATE.leadsMonths.length,
+    'totalLeads:', STATE.leadsMonths.reduce((s,m)=>s+m.total,0),
+    'la[0]:', la[0]);
+
+  // KPI cards for attribution
+  const totalSess=STATE.trafficSources.reduce((s,src)=>s+src.sessions,0);
+  const avgConv=totalSess&&curr?+(curr.total/totalSess*100).toFixed(2):0;
+  const topSrc=la[0];
+  const kpis=[
+    {label:'Est. Conversion Rate',value:avgConv+'%',sub:'leads / sessions',c:'var(--accent)'},
+    {label:'Top Channel',value:topSrc?.name||'—',sub:topSrc?`${fmtN(topSrc.estLeads)} est. leads`:'',c:'var(--traffic)'},
+    {label:'Top Channel Conv.',value:topSrc?(topSrc.convRate+'%'):'—',sub:'leads per session',c:'var(--organic)'},
+    {label:'Organic Lead Share',value:curr?(+(curr.organic/curr.total*100).toFixed(1)+'%'):'—',sub:`${fmtN(curr?.organic)} leads`,c:'var(--organic)'},
+  ];
+  document.getElementById('kpi-grid-attr').innerHTML=kpis.map(k=>`<div class="kpi-card" style="--c:${k.c}">
+    <div class="kpi-label">${k.label}</div>
+    <div class="kpi-value">${k.value}</div>
+    <div class="kpi-sub" style="color:var(--muted);">${k.sub}</div>
+  </div>`).join('');
+
+  // Conv rate by source chart
+  if(la.length>0){
+    destroyChart('conv-by-source');
+    STATE.charts['conv-by-source']=new Chart(document.getElementById('chart-conv-by-source'),{
+      type:'bar',
+      data:{labels:la.map(s=>s.name),
+        datasets:[{label:'Conv. Rate %',data:la.map(s=>s.convRate),backgroundColor:la.map(s=>s.color+'cc'),borderRadius:6}]},
+      options:{responsive:true,plugins:{legend:{display:false},tooltip:tipCfg},
+        scales:{x:{grid:gridCfg,ticks:{...tickCfg,maxRotation:30}},y:{grid:gridCfg,ticks:tickCfg,title:{display:true,text:'Conv. %',color:C.muted,font:{size:9}}}}}
+    });
+  }
+
+  // Leads vs clicks correlation
+  const lm=STATE.leadsMonths; const tm=STATE.trafficMonths;
+  const shared=lm.filter(l=>tm.find(t=>t.key===l.key));
+  if(shared.length>1){
+    destroyChart('leads-clicks-corr');
+    STATE.charts['leads-clicks-corr']=new Chart(document.getElementById('chart-leads-clicks-corr'),{
+      type:'line',
+      data:{labels:shared.map(m=>m.label),datasets:[
+        {label:'Leads',data:shared.map(m=>m.total),borderColor:C.accent,backgroundColor:C.accent+'15',fill:true,tension:.4,pointRadius:3,yAxisID:'y'},
+        {label:'Clicks',data:shared.map(m=>tm.find(t=>t.key===m.key)?.clicks||0),borderColor:C.clicks,backgroundColor:C.clicks+'15',fill:true,tension:.4,pointRadius:3,yAxisID:'y2'},
+      ]},
+      options:{responsive:true,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:C.muted,font:{size:9},boxWidth:10}},tooltip:tipCfg},
+        scales:{x:{grid:gridCfg,ticks:tickCfg},y:{grid:gridCfg,ticks:tickCfg,title:{display:true,text:'Leads',color:C.muted,font:{size:9}}},
+          y2:{position:'right',grid:{display:false},ticks:tickCfg,title:{display:true,text:'Clicks',color:C.muted,font:{size:9}}}}}
+    });
+  }
+
+  // Full attr table
+  const tbl=document.getElementById('attr-table-full');
+  tbl.innerHTML=`<thead><tr>
+    <th>Source</th><th>Sessions</th><th>Clicks</th><th>Impressions</th>
+    <th>Share of Traffic</th><th>Est. Leads</th><th>Conv. Rate</th><th>Volume Bar</th>
+  </tr></thead><tbody>${la.map(s=>{
+    const barW=Math.round(s.share*120);
+    return `<tr>
+      <td><span class="ch-dot" style="background:${s.color}"></span><span class="ch-name">${s.name}</span></td>
+      <td class="ch-val">${fmtN(s.sessions)}</td>
+      <td class="ch-val">${fmtN(s.clicks)}</td>
+      <td class="ch-val">${fmtN(s.impressions)}</td>
+      <td><span style="color:var(--text);font-weight:600">${(s.share*100).toFixed(1)}%</span></td>
+      <td style="color:var(--accent);font-weight:700">${fmtN(s.estLeads)}</td>
+      <td><span style="color:${s.convRate>5?'var(--green)':'var(--muted)'};font-weight:600">${s.convRate}%</span></td>
+      <td><div style="width:${barW}px;height:5px;background:${s.color};border-radius:3px;"></div></td>
+    </tr>`;
+  }).join('')}</tbody>`;
+
+  // Funnel chart
+  const totalImpr=STATE.trafficSources.reduce((s,src)=>s+src.impressions,0);
+  const totalClicks=STATE.trafficSources.reduce((s,src)=>s+src.clicks,0);
+  const totalSessions=STATE.trafficSources.reduce((s,src)=>s+src.sessions,0);
+  const totalLeads=STATE.leadsMonths.reduce((s,m)=>s+m.total,0)||an.curr?.total||0;
+  if(totalImpr>0){
+    destroyChart('funnel');
+    STATE.charts['funnel']=new Chart(document.getElementById('chart-funnel'),{
+      type:'bar',
+      data:{labels:['Impressions','Clicks','Sessions','Leads'],
+        datasets:[{data:[totalImpr,totalClicks,totalSessions,totalLeads],
+          backgroundColor:[C.impressions+'bb',C.clicks+'bb',C.sessions+'bb',C.accent+'bb'],
+          borderRadius:6,}]},
+      options:{indexAxis:'y',responsive:true,plugins:{legend:{display:false},tooltip:tipCfg},
+        scales:{x:{grid:gridCfg,ticks:tickCfg},y:{grid:{display:false},ticks:{...tickCfg,font:{size:11,weight:'700'}}}}}
+    });
+  }
+}
+
+/* ─── MOM ─── */
+function buildMoM() {
+  const lm=STATE.leadsMonths; const tm=STATE.trafficMonths;
+  // All months combined
+  const allKeys=[...new Set([...lm.map(m=>m.key),...tm.map(m=>m.key)])].sort().slice(1);
+  const labels=allKeys.map(k=>{
+    const found=lm.find(m=>m.key===k)||tm.find(m=>m.key===k);
+    return found?.label||k;
+  });
+  const getChg=(arr,key,k,i)=>{
+    const curr=arr.find(m=>m.key===allKeys[i]);
+    const prevKey=allKeys[i-1];
+    const prev=arr.find(m=>m.key===prevKey);
+    return curr&&prev?pctChg(curr[key],prev[key]):null;
+  };
+  destroyChart('mom-all');
+  const datasets=[];
+  if(lm.length>1) datasets.push({label:'Leads',data:labels.map((_,i)=>getChg(lm,'total',null,i)),borderColor:C.accent,backgroundColor:C.accent+'22',fill:true,tension:.4,pointRadius:3,borderWidth:2});
+  if(tm.length>1){
+    datasets.push({label:'Clicks',data:labels.map((_,i)=>getChg(tm,'clicks',null,i)),borderColor:C.clicks,backgroundColor:C.clicks+'22',fill:true,tension:.4,pointRadius:3,borderWidth:2});
+    datasets.push({label:'Impressions',data:labels.map((_,i)=>getChg(tm,'impressions',null,i)),borderColor:C.impressions,backgroundColor:C.impressions+'22',fill:true,tension:.4,pointRadius:3,borderWidth:2});
+  }
+  if(datasets.length){
+    STATE.charts['mom-all']=new Chart(document.getElementById('chart-mom-all'),{
+      type:'line',data:{labels,datasets},
+      options:{responsive:true,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:C.muted,font:{size:9},boxWidth:10}},tooltip:{...tipCfg,callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.raw!=null?fmtP(ctx.raw):'—'}`}}},
+        scales:{x:{grid:gridCfg,ticks:tickCfg},y:{grid:gridCfg,ticks:{...tickCfg,callback:v=>v!=null?fmtP(v):''},title:{display:true,text:'% Change MoM',color:C.muted,font:{size:9}}}}}
+    });
+  }
+
+  // Traffic MoM bar
+  if(tm.length>1){
+    const tMoM=tm.slice(1).map((m,i)=>({label:m.label,chg:pctChg(m.clicks,tm[i].clicks),imprChg:pctChg(m.impressions,tm[i].impressions)}));
+    destroyChart('traffic-mom');
+    STATE.charts['traffic-mom']=new Chart(document.getElementById('chart-traffic-mom'),{
+      type:'bar',
+      data:{labels:tMoM.map(m=>m.label),datasets:[
+        {label:'Clicks %',data:tMoM.map(m=>m.chg),backgroundColor:tMoM.map(m=>(m.chg||0)>=0?C.clicks+'cc':C.red+'cc'),borderRadius:4},
+        {label:'Impressions %',data:tMoM.map(m=>m.imprChg),backgroundColor:tMoM.map(m=>(m.imprChg||0)>=0?C.impressions+'cc':C.red+'99'),borderRadius:4},
+      ]},
+      options:{responsive:true,plugins:{legend:{labels:{color:C.muted,font:{size:9},boxWidth:10}},tooltip:{...tipCfg,callbacks:{label:ctx=>`${ctx.dataset.label}: ${fmtP(ctx.raw)}`}}},
+        scales:{x:{grid:gridCfg,ticks:tickCfg},y:{grid:gridCfg,ticks:{...tickCfg,callback:v=>fmtP(v)}}}}
+    });
+  }
+
+  // Leads MoM bar
+  if(lm.length>1){
+    const lMoM=lm.slice(1).map((m,i)=>({label:m.label,chg:pctChg(m.total,lm[i].total),paidChg:pctChg(m.paid,lm[i].paid),organicChg:pctChg(m.organic,lm[i].organic)}));
+    destroyChart('leads-mom');
+    STATE.charts['leads-mom']=new Chart(document.getElementById('chart-leads-mom'),{
+      type:'bar',
+      data:{labels:lMoM.map(m=>m.label),datasets:[
+        {label:'Total %',data:lMoM.map(m=>m.chg),backgroundColor:lMoM.map(m=>(m.chg||0)>=0?C.accent+'cc':C.red+'cc'),borderRadius:4},
+        {label:'Paid %',data:lMoM.map(m=>m.paidChg),backgroundColor:lMoM.map(m=>(m.paidChg||0)>=0?C.paid+'cc':C.red+'99'),borderRadius:4},
+        {label:'Organic %',data:lMoM.map(m=>m.organicChg),backgroundColor:lMoM.map(m=>(m.organicChg||0)>=0?C.organic+'cc':C.red+'88'),borderRadius:4},
+      ]},
+      options:{responsive:true,plugins:{legend:{labels:{color:C.muted,font:{size:9},boxWidth:10}},tooltip:{...tipCfg,callbacks:{label:ctx=>`${ctx.dataset.label}: ${fmtP(ctx.raw)}`}}},
+        scales:{x:{grid:gridCfg,ticks:tickCfg},y:{grid:gridCfg,ticks:{...tickCfg,callback:v=>fmtP(v)}}}}
+    });
+  }
+
+  // MoM detail table
+  const tbl=document.getElementById('mom-detail-table');
+  const combinedMonths=[...new Set([...lm.map(m=>m.key),...tm.map(m=>m.key)])].sort();
+  tbl.innerHTML=`<thead><tr>
+    <th>Month</th><th>Leads</th><th>Leads MoM</th><th>Paid MoM</th><th>Organic MoM</th>
+    <th>Clicks</th><th>Clicks MoM</th><th>Impressions</th><th>Impr MoM</th><th>Sessions</th>
+  </tr></thead><tbody>${combinedMonths.map((key,i)=>{
+    const l=lm.find(m=>m.key===key);
+    const t=tm.find(m=>m.key===key);
+    const lPrev=i>0?lm.find(m=>m.key===combinedMonths[i-1]):null;
+    const tPrev=i>0?tm.find(m=>m.key===combinedMonths[i-1]):null;
+    const lChg=l&&lPrev?pctChg(l.total,lPrev.total):null;
+    const paidChg=l&&lPrev?pctChg(l.paid,lPrev.paid):null;
+    const orgChg=l&&lPrev?pctChg(l.organic,lPrev.organic):null;
+    const clChg=t&&tPrev?pctChg(t.clicks,tPrev.clicks):null;
+    const imChg=t&&tPrev?pctChg(t.impressions,tPrev.impressions):null;
+    const delta=(v)=>v==null?'—':`<span style="color:${v>=0?'var(--green)':'var(--red)'};">${fmtP(v)}</span>`;
+    return `<tr>
+      <td style="color:var(--text);font-weight:700;font-family:'DM Mono',monospace;">${l?.label||t?.label||key}</td>
+      <td>${fmtN(l?.total)}</td><td>${delta(lChg)}</td><td>${delta(paidChg)}</td><td>${delta(orgChg)}</td>
+      <td>${fmtN(t?.clicks)}</td><td>${delta(clChg)}</td>
+      <td>${fmtN(t?.impressions)}</td><td>${delta(imChg)}</td>
+      <td>${fmtN(t?.sessions)}</td>
+    </tr>`;
+  }).join('')}</tbody>`;
+}
+
+/* ─── LEADS TAB ─── */
+function buildLeadsTab() {
+  const lm=STATE.leadsMonths;
+  if(!lm.length) return;
+  const curr=lm[lm.length-1];
+  const prev=lm.length>1?lm[lm.length-2]:null;
+
+  const kpis=[
+    {label:'Total Leads',value:fmtN(curr.total),delta:prev?pctChg(curr.total,prev.total):null,c:'var(--accent)'},
+    {label:'Paid Leads',value:fmtN(curr.paid),delta:prev?pctChg(curr.paid,prev.paid):null,c:'var(--paid)'},
+    {label:'Non-Paid',value:fmtN(curr.nonPaid),delta:prev?pctChg(curr.nonPaid,prev.nonPaid):null,c:'var(--nonpaid)'},
+    {label:'Organic',value:fmtN(curr.organic),delta:prev?pctChg(curr.organic,prev.organic):null,c:'var(--organic)'},
+  ];
+  document.getElementById('kpi-grid-leads').innerHTML=kpis.map(k=>{
+    const pos=k.delta!=null&&k.delta>=0;
+    return `<div class="kpi-card" style="--c:${k.c}">
+      <div class="kpi-label">${k.label}</div><div class="kpi-value">${k.value}</div>
+      <div class="kpi-sub">${k.delta!=null?`<span class="delta ${pos?'up':'dn'}">${pos?'▲':'▼'} ${Math.abs(k.delta).toFixed(1)}%</span>`:''}</div>
+    </div>`;
+  }).join('');
+
+  // Pie
+  destroyChart('leads-pie');
+  STATE.charts['leads-pie']=new Chart(document.getElementById('chart-leads-pie'),{
+    type:'doughnut',
+    data:{labels:['Google Ads','PB App','PP Banner','Organic','Other Non-Paid'],
+      datasets:[{data:[curr.google,curr.pbApp,curr.ppBanner,curr.organic,Math.max(0,curr.nonPaid-curr.organic)],
+        backgroundColor:[C.google+'dd',C.pb+'dd',C.pp+'dd',C.organic+'dd',C.nonpaid+'dd'],borderWidth:0,hoverOffset:8}]},
+    options:{responsive:true,cutout:'65%',plugins:{legend:{position:'right',labels:{color:C.muted,font:{size:10},boxWidth:12}},tooltip:tipCfg}}
+  });
+
+  // Paid vs NonPaid over time
+  destroyChart('paid-split');
+  STATE.charts['paid-split']=new Chart(document.getElementById('chart-paid-split'),{
+    type:'line',
+    data:{labels:lm.map(m=>m.label),datasets:[
+      {label:'Paid %',data:lm.map(m=>m.total?+(m.paid/m.total*100).toFixed(1):0),borderColor:C.paid,backgroundColor:C.paid+'20',fill:true,tension:.4,pointRadius:3},
+      {label:'Non-Paid %',data:lm.map(m=>m.total?+(m.nonPaid/m.total*100).toFixed(1):0),borderColor:C.nonpaid,backgroundColor:C.nonpaid+'20',fill:true,tension:.4,pointRadius:3},
+    ]},
+    options:{responsive:true,plugins:{legend:{labels:{color:C.muted,font:{size:9},boxWidth:10}},tooltip:tipCfg},
+      scales:{x:{grid:gridCfg,ticks:tickCfg},y:{grid:gridCfg,ticks:{...tickCfg,callback:v=>v+'%'}}}}
+  });
+
+  // All-time stacked bar
+  destroyChart('leads-alltime');
+  STATE.charts['leads-alltime']=new Chart(document.getElementById('chart-leads-alltime'),{
+    type:'bar',
+    data:{labels:lm.map(m=>m.label),datasets:[
+      {label:'Google Ads',data:lm.map(m=>m.google),backgroundColor:C.google+'cc',stack:'a'},
+      {label:'PB App',data:lm.map(m=>m.pbApp),backgroundColor:C.pb+'cc',stack:'a'},
+      {label:'PP Banner',data:lm.map(m=>m.ppBanner),backgroundColor:C.pp+'cc',stack:'a'},
+      {label:'Organic',data:lm.map(m=>m.organic),backgroundColor:C.organic+'cc',stack:'a'},
+      {label:'Other',data:lm.map(m=>Math.max(0,m.nonPaid-m.organic)),backgroundColor:C.nonpaid+'88',stack:'a'},
+    ]},
+    options:{responsive:true,plugins:{legend:{labels:{color:C.muted,font:{size:9},boxWidth:10}},tooltip:tipCfg},
+      scales:{x:{grid:gridCfg,ticks:tickCfg,stacked:true},y:{grid:gridCfg,ticks:tickCfg,stacked:true}}}
+  });
+
+  // Attr table
+  const chMap=[
+    {key:'total',label:'Total Leads',color:C.accent},{key:'paid',label:'Paid',color:C.paid},
+    {key:'nonPaid',label:'Non-Paid',color:C.nonpaid},{key:'organic',label:'Organic',color:C.organic},
+    {key:'google',label:'Google Ads',color:C.google},{key:'pbApp',label:'PB App',color:C.pb},
+    {key:'ppBanner',label:'PP Banner',color:C.pp},
+  ];
+  document.getElementById('attr-table-leads').innerHTML=`<thead><tr>
+    <th>Channel</th><th>${curr.label}</th>${prev?`<th>${prev.label}</th><th>MoM Δ</th>`:''}
+    <th>Share (curr)</th><th>Trend</th>
+  </tr></thead><tbody>${chMap.map(ch=>{
+    const cv=curr[ch.key]||0;const pv=prev?prev[ch.key]||0:null;
+    const chg=pv!=null?pctChg(cv,pv):null;
+    const share=curr.total?+(cv/curr.total*100).toFixed(1):0;
+    const barW=Math.round(share*1.5);
+    return `<tr>
+      <td><span class="ch-dot" style="background:${ch.color}"></span><span class="ch-name">${ch.label}</span></td>
+      <td style="color:var(--text);font-weight:600">${fmtN(cv)}</td>
+      ${prev?`<td class="ch-val">${fmtN(pv)}</td><td><span style="color:${chg!=null&&chg>=0?'var(--green)':'var(--red)'};font-weight:700;">${chg!=null?fmtP(chg):'—'}</span></td>`:''}
+      <td class="ch-val">${ch.key==='total'?'100':share}%</td>
+      <td><div style="width:${barW}px;height:4px;background:${ch.color};border-radius:2px;"></div></td>
+    </tr>`;
+  }).join('')}</tbody>`;
+}
+
+/* ─── TRAFFIC TAB ─── */
+function buildTrafficTab() {
+  const tm=STATE.trafficMonths;
+  if(!tm.length) return;
+  const curr=tm[tm.length-1];
+  const prev=tm.length>1?tm[tm.length-2]:null;
+  const isGSC=STATE.trafficDays.some(r=>r.position!=null&&r.position>0);
+
+  const kpis=[
+    {label:'Clicks',value:fmtN(curr.clicks),delta:prev?pctChg(curr.clicks,prev.clicks):null,c:'var(--clicks)'},
+    {label:'Impressions',value:fmtN(curr.impressions),delta:prev?pctChg(curr.impressions,prev.impressions):null,c:'var(--impressions)'},
+    {label:'Avg CTR',value:(curr.ctr*100>1?curr.ctr:+(curr.ctr*100).toFixed(2))+'%',delta:prev?pctChg(curr.ctr,prev.ctr):null,c:'var(--traffic)'},
+    {label:'Avg Position',value:curr.avgPosition||'—',delta:prev&&curr.avgPosition&&prev.avgPosition?pctChg(prev.avgPosition,curr.avgPosition):null,c:'var(--organic)'},
+  ];
+  document.getElementById('kpi-grid-traffic').innerHTML=kpis.map(k=>{
+    const pos=k.delta!=null&&k.delta>=0;
+    return `<div class="kpi-card" style="--c:${k.c}">
+      <div class="kpi-label">${k.label}</div><div class="kpi-value">${k.value}</div>
+      <div class="kpi-sub">${k.delta!=null?`<span class="delta ${pos?'up':'dn'}">${pos?'▲':'▼'} ${Math.abs(k.delta).toFixed(1)}%</span>`:'<span style="color:var(--muted);font-size:10px;">vs prev month</span>'}</div>
+    </div>`;
+  }).join('');
+
+  // Use pre-aggregated daily data
+  const byDateArr=STATE.trafficByDate||[];
+  const recentDays=byDateArr.slice(-60);
+  const labels=recentDays.map(d=>{const dt=new Date(d.date);return `${dt.getMonth()+1}/${dt.getDate()}`;});
+
+  destroyChart('impressions');
+  STATE.charts['impressions']=new Chart(document.getElementById('chart-impressions'),{
+    type:'bar',
+    data:{labels,datasets:[{label:'Impressions',data:recentDays.map(d=>d.impressions),backgroundColor:C.impressions+'aa',borderRadius:2}]},
+    options:{responsive:true,plugins:{legend:{display:false},tooltip:tipCfg},
+      scales:{x:{grid:gridCfg,ticks:{...tickCfg,maxTicksLimit:10}},y:{grid:gridCfg,ticks:tickCfg}}}
+  });
+  destroyChart('clicks');
+  STATE.charts['clicks']=new Chart(document.getElementById('chart-clicks'),{
+    type:'bar',
+    data:{labels,datasets:[{label:'Clicks',data:recentDays.map(d=>d.clicks),backgroundColor:C.clicks+'aa',borderRadius:2}]},
+    options:{responsive:true,plugins:{legend:{display:false},tooltip:tipCfg},
+      scales:{x:{grid:gridCfg,ticks:{...tickCfg,maxTicksLimit:10}},y:{grid:gridCfg,ticks:tickCfg}}}
+  });
+
+  buildSourceBars('source-bars-traffic');
+
+  // Pages / sources table
+  const srcs=STATE.trafficSources||[];
+  const totalClicks=srcs.reduce((s,r)=>s+r.clicks,0);
+  const colHeader=isGSC?'Page / URL':'Source';
+  document.getElementById('pages-table').innerHTML=`<thead><tr>
+    <th>${colHeader}</th><th>Clicks</th><th>Impressions</th><th>CTR</th>${isGSC?'<th>Avg Position</th>':''}<th>Click Share</th>
+  </tr></thead><tbody>${srcs.map(s=>{
+    const share=totalClicks?+(s.clicks/totalClicks*100).toFixed(1):0;
+    const ctr=s.impressions?+(s.clicks/s.impressions*100).toFixed(2):0;
+    const posColor=s.avgPosition<=3?'var(--green)':s.avgPosition<=10?'var(--traffic)':'var(--muted)';
+    return `<tr>
+      <td><span class="ch-dot" style="background:${s.color}"></span><span class="ch-name" style="font-size:11px;">${s.name}</span></td>
+      <td style="color:var(--clicks);font-weight:600">${fmtN(s.clicks)}</td>
+      <td class="ch-val">${fmtN(s.impressions)}</td>
+      <td><span style="color:${ctr>5?'var(--green)':'var(--muted)'}">${ctr}%</span></td>
+      ${isGSC?`<td><span style="color:${posColor};font-weight:600">#${s.avgPosition||'—'}</span></td>`:''}
+      <td><div style="display:flex;align-items:center;gap:6px;"><div style="width:${Math.round(share*1.5)}px;height:4px;background:${s.color};border-radius:2px;"></div><span style="color:var(--muted);font-size:10px;">${share}%</span></div></td>
+    </tr>`;
+  }).join('')}</tbody>`;
+}
+
+/* ─── COMPARE ─── */
+function populateCompareSelects() {
+  const allKeys=[...new Set([...STATE.leadsMonths.map(m=>m.key),...STATE.trafficMonths.map(m=>m.key)])].sort();
+  const labels=allKeys.map(k=>{
+    const found=STATE.leadsMonths.find(m=>m.key===k)||STATE.trafficMonths.find(m=>m.key===k);
+    return found?.label||k;
+  });
+  ['cmp-a','cmp-b'].forEach((id,si)=>{
+    const sel=document.getElementById(id);
+    sel.innerHTML=allKeys.map((k,i)=>`<option value="${k}">${labels[i]}</option>`).join('');
+    sel.selectedIndex=si===0?Math.max(0,allKeys.length-2):allKeys.length-1;
+  });
+
+  // Pill colors
+  document.querySelectorAll('#cmp-metric-pills .ch-pill').forEach(pill=>{
+    const colors={'total_leads':'#00e5ff','paid':'#f97316','organic_leads':'#34d399','clicks':'#60a5fa','impressions':'#c084fc','sessions':'#ffb347'};
+    const m=pill.dataset.m;
+    if(colors[m]) pill.style.cssText+=`background:${pill.classList.contains('active')?colors[m]:'transparent'};border-color:${colors[m]};color:${pill.classList.contains('active')?'#000':colors[m]};`;
+    pill.addEventListener('click',function(){
+      this.classList.toggle('active');
+      const c=colors[m];
+      if(this.classList.contains('active')){this.style.background=c;this.style.color='#000';}
+      else{this.style.background='transparent';this.style.color=c;}
+    });
+  });
+}
+
+function runCompare() {
+  const keyA=document.getElementById('cmp-a').value;
+  const keyB=document.getElementById('cmp-b').value;
+  if(keyA===keyB){showError('Please select two different months.');return;}
+  const metrics=[...document.querySelectorAll('#cmp-metric-pills .ch-pill.active')].map(p=>p.dataset.m);
+  if(!metrics.length){showError('Select at least one metric.');return;}
+
+  const getMonthData=(key)=>{
+    const l=STATE.leadsMonths.find(m=>m.key===key);
+    const t=STATE.trafficMonths.find(m=>m.key===key);
+    return {
+      label:(l||t)?.label||key,
+      total_leads:l?.total||0,paid:l?.paid||0,organic_leads:l?.organic||0,
+      clicks:t?.clicks||0,impressions:t?.impressions||0,sessions:t?.sessions||0,
+    };
+  };
+  const dA=getMonthData(keyA), dB=getMonthData(keyB);
+  const metaColors={'total_leads':'#00e5ff','paid':'#f97316','organic_leads':'#34d399','clicks':'#60a5fa','impressions':'#c084fc','sessions':'#ffb347'};
+  const metaLabels={'total_leads':'Total Leads','paid':'Paid Leads','organic_leads':'Organic Leads','clicks':'Clicks','impressions':'Impressions','sessions':'Sessions'};
+
+  const out=document.getElementById('compare-output');
+  const kpiHtml=metrics.map(m=>{
+    const va=dA[m]||0,vb=dB[m]||0,chg=va?pctChg(vb,va):null;
+    const pos=chg!=null&&chg>=0;
+    return `<div class="kpi-card" style="--c:${metaColors[m]}">
+      <div class="kpi-label">${metaLabels[m]}</div>
+      <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:6px;">
+        <span style="font-family:'DM Serif Display',serif;font-size:22px;color:${metaColors[m]}">${fmtN(vb)}</span>
+        <span style="font-size:13px;color:var(--muted)">${fmtN(va)}</span>
+      </div>
+      <div style="font-size:10px;color:var(--muted);margin-bottom:6px;">${dA.label} → ${dB.label}</div>
+      ${chg!=null?`<span class="delta ${pos?'up':'dn'}">${pos?'▲':'▼'} ${Math.abs(chg).toFixed(1)}%</span>`:''}
+    </div>`;
+  }).join('');
+
+  // Table
+  const maxVal=Math.max(...metrics.map(m=>Math.max(dA[m]||0,dB[m]||0)));
+  const tblHtml=`<table class="ctbl"><thead><tr>
+    <th>Metric</th><th>${dA.label}</th><th>${dB.label}</th><th>Δ Change</th><th>Visual</th>
+  </tr></thead><tbody>${metrics.map(m=>{
+    const va=dA[m]||0,vb=dB[m]||0,chg=va?pctChg(vb,va):null;
+    const pos=chg!=null&&chg>=0;
+    const wA=maxVal?Math.round(va/maxVal*80):0,wB=maxVal?Math.round(vb/maxVal*80):0;
+    return `<tr>
+      <td><span class="ch-dot" style="background:${metaColors[m]}"></span><span class="ch-name">${metaLabels[m]}</span></td>
+      <td class="ch-val">${fmtN(va)}</td>
+      <td style="color:${pos?'var(--green)':'var(--red)'};font-weight:600">${fmtN(vb)}</td>
+      <td>${chg!=null?`<span class="delta ${pos?'up':'dn'}">${fmtP(chg)}</span>`:'—'}</td>
+      <td><div class="bar-cell" style="flex-direction:column;gap:3px;">
+        <div class="bar-cell"><span style="font-size:9px;color:var(--muted);width:26px;">${dA.label.split(' ')[0]}</span><div class="inline-bar" style="width:${wA}px;background:${metaColors[m]}55;"></div></div>
+        <div class="bar-cell"><span style="font-size:9px;color:var(--muted);width:26px;">${dB.label.split(' ')[0]}</span><div class="inline-bar" style="width:${wB}px;background:${metaColors[m]};"></div></div>
+      </div></td>
+    </tr>`;
+  }).join('')}</tbody></table>`;
+
+  out.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:16px;">${kpiHtml}</div>
+    <div class="chart-card" style="overflow-x:auto;">${tblHtml}</div>`;
+}
+
+/* ─── FORECAST ─── */
+function buildForecast() {
+  const an=STATE.analysis;
+  if(!an) return;
+  const lm=STATE.leadsMonths; const tm=STATE.trafficMonths;
+
+  // KPIs
+  const fcKpis=[];
+  if(an.forecastLeads) fcKpis.push({label:'Leads Next Month (est.)',value:fmtN(an.forecastLeads[0].value),sub:`${fmtN(an.forecastLeads[0].lo)}–${fmtN(an.forecastLeads[0].hi)} range`,c:'var(--accent)'});
+  if(an.forecastClicks) fcKpis.push({label:'Clicks Next Month (est.)',value:fmtN(an.forecastClicks[0].value),sub:`${fmtN(an.forecastClicks[0].lo)}–${fmtN(an.forecastClicks[0].hi)} range`,c:'var(--clicks)'});
+  if(an.forecastImpr) fcKpis.push({label:'Impressions Next Month',value:fmtN(an.forecastImpr[0].value),sub:`${fmtN(an.forecastImpr[0].lo)}–${fmtN(an.forecastImpr[0].hi)} range`,c:'var(--impressions)'});
+  document.getElementById('forecast-kpis').innerHTML=fcKpis.map(k=>`<div class="kpi-card" style="--c:${k.c}">
+    <div class="kpi-label">${k.label}</div><div class="kpi-value">${k.value}</div>
+    <div class="kpi-sub" style="color:var(--muted)">${k.sub}</div>
+  </div>`).join('');
+
+  // Leads forecast chart
+  if(an.forecastLeads&&lm.length>1){
+    const histLabels=lm.map(m=>m.label);
+    const histData=lm.map(m=>m.total);
+    const fcLabels=an.nextLabels;
+    const allLabels=[...histLabels,...fcLabels];
+    const fcDataset=Array(histData.length-1).fill(null);
+    fcDataset.push(histData[histData.length-1]);
+    an.forecastLeads.forEach(f=>fcDataset.push(f.value));
+    const hiDataset=[...Array(histData.length).fill(null),...an.forecastLeads.map(f=>f.hi)];
+    const loDataset=[...Array(histData.length).fill(null),...an.forecastLeads.map(f=>f.lo)];
+    destroyChart('forecast-leads');
+    STATE.charts['forecast-leads']=new Chart(document.getElementById('chart-forecast-leads'),{
+      type:'line',
+      data:{labels:allLabels,datasets:[
+        {label:'Historical',data:[...histData,...Array(fcLabels.length).fill(null)],borderColor:C.accent,backgroundColor:C.accent+'15',fill:true,tension:.4,pointRadius:3,borderWidth:2.5},
+        {label:'Forecast',data:fcDataset,borderColor:C.accent,borderDash:[6,4],backgroundColor:'transparent',tension:.4,pointRadius:4,borderWidth:2,pointBackgroundColor:C.accent},
+        {label:'Upper bound',data:hiDataset,borderColor:C.accent+'44',backgroundColor:C.accent+'15',fill:'+1',tension:.4,pointRadius:0,borderWidth:1,borderDash:[3,3]},
+        {label:'Lower bound',data:loDataset,borderColor:C.accent+'44',backgroundColor:'transparent',fill:false,tension:.4,pointRadius:0,borderWidth:1,borderDash:[3,3]},
+      ]},
+      options:{responsive:true,interaction:{mode:'index',intersect:false},plugins:{legend:{labels:{color:C.muted,font:{size:9},boxWidth:12}},tooltip:tipCfg},
+        scales:{x:{grid:gridCfg,ticks:tickCfg},y:{grid:gridCfg,ticks:tickCfg}}}
+    });
+  }
+
+  if(an.forecastClicks&&tm.length>1){
+    const histLabels=tm.map(m=>m.label);
+    const histData=tm.map(m=>m.clicks);
+    const fcLabels=an.nextLabels;
+    const allLabels=[...histLabels,...fcLabels];
+    const fcDataset=Array(histData.length-1).fill(null);
+    fcDataset.push(histData[histData.length-1]);
+    an.forecastClicks.forEach(f=>fcDataset.push(f.value));
+    destroyChart('forecast-clicks');
+    STATE.charts['forecast-clicks']=new Chart(document.getElementById('chart-forecast-clicks'),{
+      type:'line',
+      data:{labels:allLabels,datasets:[
+        {label:'Historical Clicks',data:[...histData,...Array(fcLabels.length).fill(null)],borderColor:C.clicks,backgroundColor:C.clicks+'15',fill:true,tension:.4,pointRadius:2,borderWidth:2},
+        {label:'Forecast',data:fcDataset,borderColor:C.clicks,borderDash:[6,4],backgroundColor:'transparent',tension:.4,pointRadius:4,borderWidth:2,pointBackgroundColor:C.clicks},
+      ]},
+      options:{responsive:true,plugins:{legend:{labels:{color:C.muted,font:{size:9},boxWidth:10}},tooltip:tipCfg},
+        scales:{x:{grid:gridCfg,ticks:tickCfg},y:{grid:gridCfg,ticks:tickCfg}}}
+    });
+  }
+
+  if(an.forecastImpr&&tm.length>1){
+    const histLabels=tm.map(m=>m.label);
+    const histData=tm.map(m=>m.impressions);
+    const fcLabels=an.nextLabels;
+    const allLabels=[...histLabels,...fcLabels];
+    const fcDataset=Array(histData.length-1).fill(null);
+    fcDataset.push(histData[histData.length-1]);
+    an.forecastImpr.forEach(f=>fcDataset.push(f.value));
+    destroyChart('forecast-impr');
+    STATE.charts['forecast-impr']=new Chart(document.getElementById('chart-forecast-impr'),{
+      type:'line',
+      data:{labels:allLabels,datasets:[
+        {label:'Historical Impressions',data:[...histData,...Array(fcLabels.length).fill(null)],borderColor:C.impressions,backgroundColor:C.impressions+'15',fill:true,tension:.4,pointRadius:2,borderWidth:2},
+        {label:'Forecast',data:fcDataset,borderColor:C.impressions,borderDash:[6,4],backgroundColor:'transparent',tension:.4,pointRadius:4,borderWidth:2,pointBackgroundColor:C.impressions},
+      ]},
+      options:{responsive:true,plugins:{legend:{labels:{color:C.muted,font:{size:9},boxWidth:10}},tooltip:tipCfg},
+        scales:{x:{grid:gridCfg,ticks:tickCfg},y:{grid:gridCfg,ticks:tickCfg}}}
+    });
+  }
+}
+
+/* ─── INSIGHTS ─── */
+function buildInsights() {
+  const an=STATE.analysis;
+  if(!an) return;
+  const sevColors={'critical':'var(--red)','warning':'var(--paid)','positive':'var(--green)','neutral':'var(--muted)'};
+
+  document.getElementById('insight-headline-card').innerHTML=`
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <span style="font-size:24px;">🤖</span>
+      <div style="flex:1;">
+        <div style="font-size:14px;font-weight:700;color:var(--accent);margin-bottom:4px;">${an.headline}</div>
+        <div style="font-size:11px;color:var(--muted);">Unified analysis across ${STATE.leadsMonths.length} months leads + ${STATE.trafficMonths.length} months traffic · ${STATE.trafficSources.length} traffic sources attributed</div>
+      </div>
+    </div>`;
+
+  document.getElementById('insights-grid').innerHTML=an.insights.map(ins=>`
+    <div class="insight-card" style="border-left-color:${sevColors[ins.severity]||'var(--border)'}">
+      <div class="insight-head">
+        <span class="insight-icon">${ins.icon}</span>
+        <span class="insight-title">${ins.title}</span>
+        <span class="badge ${ins.severity}">${ins.severity}</span>
+      </div>
+      <div class="insight-body">${ins.body}</div>
+    </div>`).join('');
+
+  if(an.recos.length){
+    document.getElementById('reco-card').style.display='block';
+    document.getElementById('reco-list').innerHTML=an.recos.map((r,i)=>`
+      <div class="reco-row">
+        <div><div class="reco-num">${String(i+1).padStart(2,'0')}</div><span class="priority ${r.priority.toLowerCase()}">${r.priority}</span></div>
+        <div><div class="reco-body-title">${r.title}</div><div class="reco-body-text">${r.body}</div></div>
+      </div>`).join('');
+  }
+}
+
+/* ─── TABS ─── */
+function switchTab(name,btn) {
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-'+name).classList.add('active');
+  setTimeout(()=>Object.values(STATE.charts).forEach(c=>{try{c.resize();}catch(e){};}),50);
+}
+
+/* ─── RESET ─── */
+
+
+/* ─── TOASTS ─── */
+function showError(msg){const t=document.getElementById('error-toast');t.textContent=msg?'⚠ '+msg:'';t.style.display=msg?'block':'none';if(msg)setTimeout(()=>t.style.display='none',4500);}
+function showSuccess(msg){const t=document.getElementById('success-toast');t.textContent=msg;t.style.display='block';setTimeout(()=>t.style.display='none',3000);}
+
+
+/* ════════════════════════════════════════════════════════
+   ASK — In-browser query engine (no API key needed)
+════════════════════════════════════════════════════════ */
+
+const ASK_HISTORY = [];
+
+const ASK_SUGGESTIONS = [
+  "Which channel drove the most leads overall?",
+  "What's the paid vs organic split?",
+  "Which month had the highest total leads?",
+  "How has organic lead volume changed over time?",
+  "What percentage of leads came from paid sources?",
+  "Which channel has the best conversion rate?",
+  "Show me the top 3 months by total leads",
+  "What is the overall conversion rate?",
+  "Which month had the lowest leads?",
+  "How do clicks correlate with leads?",
+];
+
+function initAskTab() {
+  const sugEl = document.getElementById('ask-suggestions');
+  if (!sugEl) return;
+  sugEl.innerHTML = '';
+  ASK_SUGGESTIONS.forEach((q, i) => {
+    const btn = document.createElement('button');
+    btn.textContent = q;
+    btn.style.cssText = 'padding:6px 14px;border-radius:20px;border:1px solid var(--border);' +
+      'background:var(--card);color:var(--muted);font-size:11px;font-family:Sora,sans-serif;' +
+      'cursor:pointer;transition:all .15s;font-weight:600;';
+    btn.addEventListener('mouseover', () => { btn.style.borderColor='var(--accent)'; btn.style.color='var(--accent)'; });
+    btn.addEventListener('mouseout',  () => { btn.style.borderColor='var(--border)'; btn.style.color='var(--muted)'; });
+    btn.addEventListener('click', () => askWithText(ASK_SUGGESTIONS[i]));
+    sugEl.appendChild(btn);
+  });
+}
+
+function askWithText(text) {
+  document.getElementById('ask-input').value = text;
+  askQuestion();
+}
+
+function appendMessage(role, html) {
+  const hist = document.getElementById('ask-history');
+  const isUser = role === 'user';
+  const el = document.createElement('div');
+  el.style.cssText = `display:flex;gap:10px;align-items:flex-start;${isUser ? 'flex-direction:row-reverse;' : ''}`;
+
+  const avatar = document.createElement('div');
+  avatar.style.cssText = `width:30px;height:30px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;
+    justify-content:center;font-size:14px;
+    ${isUser ? 'background:linear-gradient(135deg,var(--accent),var(--accent2));' : 'background:var(--card);border:1px solid var(--border);'}`;
+  avatar.textContent = isUser ? '👤' : '🤖';
+
+  const bubble = document.createElement('div');
+  bubble.style.cssText = `max-width:85%;padding:12px 16px;line-height:1.75;font-size:13px;
+    border-radius:${isUser ? '16px 4px 16px 16px' : '4px 16px 16px 16px'};
+    ${isUser ? 'background:linear-gradient(135deg,rgba(0,229,255,.1),rgba(109,40,217,.12));color:var(--text);'
+             : 'background:var(--card);border:1px solid var(--border);color:var(--text);'}`;
+  bubble.innerHTML = html;
+
+  el.appendChild(avatar);
+  el.appendChild(bubble);
+  hist.appendChild(el);
+  hist.scrollTop = hist.scrollHeight;
+  return bubble;
+}
+
+/* ── Core query engine ── */
+function answerQuery(q) {
+  const lm = STATE.leadsMonths;
+  const tm = STATE.trafficMonths;
+  const ts = STATE.trafficSources;
+  const ql = q.toLowerCase();
+
+  if (!lm.length && !tm.length) {
+    return '⚠️ No data loaded yet. Upload your traffic and/or leads files first.';
+  }
+
+  // ── helpers ──
+  const totalLeads   = lm.reduce((s,m)=>s+m.total, 0);
+  const totalPaid    = lm.reduce((s,m)=>s+m.paid, 0);
+  const totalNonPaid = lm.reduce((s,m)=>s+m.nonPaid, 0);
+  const totalOrganic = lm.reduce((s,m)=>s+m.organic, 0);
+  const totalClicks  = ts.reduce((s,src)=>s+src.clicks, 0);
+  const pct = (a,b) => b ? (a/b*100).toFixed(1)+'%' : '—';
+  const fmt = n => n ? n.toLocaleString() : '0';
+  const mom = (a,b) => b ? ((a-b)/b*100).toFixed(1)+'%' : '—';
+
+  // ── CONVERSION RATE ──
+  if (/conv(ersion)?[\s-]?rate|conv rate|ctr lead/i.test(ql)) {
+    if (!lm.length || !tm.length) return 'Need both leads and traffic data to compute conversion rate.';
+    const shared = lm.filter(l => tm.find(t=>t.key===l.key));
+    if (!shared.length) return 'No overlapping months between traffic and leads data.';
+    const rows = shared.map(m => {
+      const t = tm.find(t=>t.key===m.key);
+      const cr = t?.clicks ? (m.total/t.clicks*100).toFixed(2) : '—';
+      return `<tr><td>${m.label}</td><td>${fmt(m.total)}</td><td>${fmt(t?.clicks)}</td><td><strong>${cr}%</strong></td></tr>`;
+    });
+    const avgCR = shared.reduce((s,m)=>{const t=tm.find(t=>t.key===m.key);return s+(t?.clicks?(m.total/t.clicks):0);},0)/shared.length*100;
+    return `<strong>Overall conversion rate: ${avgCR.toFixed(2)}%</strong> (leads ÷ clicks)<br><br>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <tr style="color:var(--muted);font-size:10px;"><th align="left">Month</th><th align="right">Leads</th><th align="right">Clicks</th><th align="right">Conv%</th></tr>
+        ${rows.join('')}
+      </table>`;
+  }
+
+  // ── TOP CHANNEL / BEST CHANNEL ──
+  if (/top.{0,10}channel|best.{0,10}channel|most lead|drove.{0,15}lead|highest.{0,10}lead/i.test(ql)) {
+    if (!ts.length) return 'No traffic source data loaded.';
+    const sorted = [...ts].sort((a,b)=>b.clicks-a.clicks);
+    const topSrc = sorted[0];
+    const estLeads = totalLeads && totalClicks ? Math.round(totalLeads * topSrc.clicks/totalClicks) : 0;
+    const rows = sorted.slice(0,10).map((s,i) => {
+      const est = totalClicks ? Math.round(totalLeads * s.clicks/totalClicks) : 0;
+      return `<tr><td>${i+1}. ${s.name}</td><td align="right">${fmt(s.clicks)}</td><td align="right">${pct(s.clicks,totalClicks)}</td><td align="right" style="color:var(--accent);"><strong>${fmt(est)}</strong></td></tr>`;
+    });
+    return `<strong>Top channel: ${topSrc.name}</strong> with ${fmt(topSrc.clicks)} clicks (${pct(topSrc.clicks,totalClicks)} share) → ~${fmt(estLeads)} estimated leads<br><br>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <tr style="color:var(--muted);font-size:10px;"><th align="left">Source</th><th align="right">Clicks</th><th align="right">Share</th><th align="right">Est.Leads</th></tr>
+        ${rows.join('')}
+      </table>`;
+  }
+
+  // ── PAID VS ORGANIC ──
+  if (/paid.{0,10}organic|organic.{0,10}paid|paid.*split|organic.*split|channel.*mix|mix.*channel/i.test(ql)) {
+    if (!lm.length) return 'No leads data loaded.';
+    const rows = lm.map(m =>
+      `<tr><td>${m.label}</td><td>${fmt(m.paid)}<small style="color:var(--muted)"> (${pct(m.paid,m.total)})</small></td>
+       <td>${fmt(m.nonPaid)}<small style="color:var(--muted)"> (${pct(m.nonPaid,m.total)})</small></td>
+       <td>${fmt(m.organic)}<small style="color:var(--muted)"> (${pct(m.organic,m.total)})</small></td></tr>`
+    );
+    return `<strong>Paid vs Organic split (all time)</strong><br>
+      Paid: <strong>${fmt(totalPaid)}</strong> (${pct(totalPaid,totalLeads)}) &nbsp;|&nbsp;
+      Non-paid: <strong>${fmt(totalNonPaid)}</strong> (${pct(totalNonPaid,totalLeads)}) &nbsp;|&nbsp;
+      Organic: <strong>${fmt(totalOrganic)}</strong> (${pct(totalOrganic,totalLeads)})<br><br>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <tr style="color:var(--muted);font-size:10px;"><th align="left">Month</th><th align="right">Paid</th><th align="right">Non-Paid</th><th align="right">Organic</th></tr>
+        ${rows.join('')}
+      </table>`;
+  }
+
+  // ── HIGHEST / LOWEST MONTH ──
+  if (/highest|best month|most lead|peak/i.test(ql) && lm.length) {
+    const best = [...lm].sort((a,b)=>b.total-a.total)[0];
+    const prev = lm[lm.indexOf(best)-1];
+    return `<strong>Best month: ${best.label}</strong> with <strong>${fmt(best.total)} total leads</strong><br>
+      Paid: ${fmt(best.paid)} (${pct(best.paid,best.total)}) &nbsp;|&nbsp; Non-paid: ${fmt(best.nonPaid)} (${pct(best.nonPaid,best.total)}) &nbsp;|&nbsp; Organic: ${fmt(best.organic)} (${pct(best.organic,best.total)})
+      ${prev ? `<br>MoM vs ${prev.label}: <strong>${mom(best.total,prev.total)}</strong>` : ''}`;
+  }
+
+  if (/lowest|worst month|fewest|minimum/i.test(ql) && lm.length) {
+    const worst = [...lm].sort((a,b)=>a.total-b.total)[0];
+    return `<strong>Lowest month: ${worst.label}</strong> with <strong>${fmt(worst.total)} total leads</strong><br>
+      Paid: ${fmt(worst.paid)} (${pct(worst.paid,worst.total)}) &nbsp;|&nbsp; Organic: ${fmt(worst.organic)} (${pct(worst.organic,worst.total)})`;
+  }
+
+  // ── TOP 3 MONTHS ──
+  if (/top\s*3|top three|best\s*3|best three/i.test(ql) && lm.length) {
+    const top3 = [...lm].sort((a,b)=>b.total-a.total).slice(0,3);
+    const rows = top3.map((m,i) =>
+      `<tr><td>${i+1}. <strong>${m.label}</strong></td><td align="right">${fmt(m.total)}</td>
+       <td align="right">${fmt(m.paid)}</td><td align="right">${fmt(m.organic)}</td></tr>`
+    );
+    return `<strong>Top 3 months by total leads:</strong><br><br>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <tr style="color:var(--muted);font-size:10px;"><th align="left">Month</th><th align="right">Total</th><th align="right">Paid</th><th align="right">Organic</th></tr>
+        ${rows.join('')}
+      </table>`;
+  }
+
+  // ── ORGANIC TREND ──
+  if (/organic.{0,10}trend|organic.{0,10}change|organic.{0,20}over time|organic.{0,10}grow|organic.{0,10}declin/i.test(ql)) {
+    if (!lm.length) return 'No leads data loaded.';
+    const rows = lm.map((m,i) => {
+      const prev = lm[i-1];
+      const chg = prev ? mom(m.organic, prev.organic) : '—';
+      const chgColor = prev ? (m.organic >= prev.organic ? 'var(--green)' : 'var(--red)') : 'var(--muted)';
+      return `<tr><td>${m.label}</td><td align="right">${fmt(m.organic)}</td>
+        <td align="right">${pct(m.organic,m.total)}</td>
+        <td align="right" style="color:${chgColor};">${chg}</td></tr>`;
+    });
+    const first = lm[0], last = lm[lm.length-1];
+    const trend = last.organic > first.organic ? '📈 Growing' : '📉 Declining';
+    return `<strong>Organic lead trend: ${trend}</strong><br>
+      From ${fmt(first.organic)} (${first.label}) → ${fmt(last.organic)} (${last.label}) = ${mom(last.organic,first.organic)} overall<br><br>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <tr style="color:var(--muted);font-size:10px;"><th align="left">Month</th><th align="right">Organic</th><th align="right">Share</th><th align="right">MoM</th></tr>
+        ${rows.join('')}
+      </table>`;
+  }
+
+  // ── MOM TREND (LEADS) ──
+  if (/mom|month.{0,5}on.{0,5}month|month.{0,10}change|trend|over time/i.test(ql) && lm.length) {
+    const rows = lm.map((m,i) => {
+      const prev = lm[i-1];
+      const chg = prev ? mom(m.total, prev.total) : '—';
+      const chgColor = prev ? (m.total >= prev.total ? 'var(--green)' : 'var(--red)') : 'var(--muted)';
+      return `<tr><td>${m.label}</td><td align="right">${fmt(m.total)}</td>
+        <td align="right" style="color:${chgColor};">${chg}</td></tr>`;
+    });
+    return `<strong>Monthly leads trend</strong><br><br>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <tr style="color:var(--muted);font-size:10px;"><th align="left">Month</th><th align="right">Total Leads</th><th align="right">MoM</th></tr>
+        ${rows.join('')}
+      </table>`;
+  }
+
+  // ── PERCENTAGE PAID ──
+  if (/percent|pct|share|%/.test(ql) && /paid/.test(ql)) {
+    if (!lm.length) return 'No leads data loaded.';
+    return `Paid leads are <strong>${pct(totalPaid,totalLeads)}</strong> of all leads.<br>
+      ${fmt(totalPaid)} paid out of ${fmt(totalLeads)} total across ${lm.length} months.`;
+  }
+
+  // ── SUMMARY / OVERVIEW ──
+  if (/summary|overview|total|all.{0,5}time|overall/i.test(ql)) {
+    const parts = [];
+    if (lm.length) {
+      parts.push(`<strong>Leads (${lm.length} months)</strong><br>
+        Total: <strong>${fmt(totalLeads)}</strong> &nbsp;|&nbsp; Paid: ${fmt(totalPaid)} (${pct(totalPaid,totalLeads)}) &nbsp;|&nbsp; Non-paid: ${fmt(totalNonPaid)} (${pct(totalNonPaid,totalLeads)}) &nbsp;|&nbsp; Organic: ${fmt(totalOrganic)} (${pct(totalOrganic,totalLeads)})`);
+    }
+    if (tm.length) {
+      const totClicks = tm.reduce((s,m)=>s+m.clicks,0);
+      const totImpr   = tm.reduce((s,m)=>s+(m.impressions||0),0);
+      parts.push(`<strong>Traffic (${tm.length} months)</strong><br>
+        Clicks: <strong>${fmt(totClicks)}</strong> &nbsp;|&nbsp; Impressions: ${fmt(totImpr)}`);
+    }
+    if (ts.length) {
+      const top = [...ts].sort((a,b)=>b.clicks-a.clicks)[0];
+      parts.push(`<strong>Top source:</strong> ${top.name} (${fmt(top.clicks)} clicks, ${pct(top.clicks,totalClicks)} share)`);
+    }
+    return parts.join('<br><br>');
+  }
+
+  // ── SPECIFIC MONTH LOOKUP ──
+  const monthNames = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+  const matchedMonth = lm.find(m => monthNames.some(mn => ql.includes(mn) && m.label.toLowerCase().includes(mn)));
+  if (matchedMonth) {
+    const m = matchedMonth;
+    const t = tm.find(t=>t.key===m.key);
+    const cr = t?.clicks ? (m.total/t.clicks*100).toFixed(2)+'%' : '—';
+    return `<strong>${m.label} breakdown:</strong><br>
+      Total leads: <strong>${fmt(m.total)}</strong><br>
+      Paid: ${fmt(m.paid)} (${pct(m.paid,m.total)}) &nbsp;|&nbsp; Non-paid: ${fmt(m.nonPaid)} (${pct(m.nonPaid,m.total)}) &nbsp;|&nbsp; Organic: ${fmt(m.organic)} (${pct(m.organic,m.total)})
+      ${t ? `<br>Traffic: ${fmt(t.clicks)} clicks, ${fmt(t.impressions||0)} impressions, avg position ${t.avgPosition||'—'}<br>Conversion rate: <strong>${cr}</strong>` : ''}`;
+  }
+
+  // ── TRAFFIC SUMMARY ──
+  if (/traffic|click|impression|position|ctr|search/i.test(ql) && tm.length) {
+    const totClicks = tm.reduce((s,m)=>s+m.clicks,0);
+    const totImpr   = tm.reduce((s,m)=>s+(m.impressions||0),0);
+    const avgPos    = (tm.reduce((s,m)=>s+(m.avgPosition||0),0)/tm.length).toFixed(1);
+    const rows = tm.slice(-6).map(m =>
+      `<tr><td>${m.label}</td><td align="right">${fmt(m.clicks)}</td><td align="right">${fmt(m.impressions||0)}</td><td align="right">${m.avgPosition||'—'}</td></tr>`
+    );
+    return `<strong>Traffic summary (${tm.length} months)</strong><br>
+      Total clicks: <strong>${fmt(totClicks)}</strong> &nbsp;|&nbsp; Impressions: ${fmt(totImpr)} &nbsp;|&nbsp; Avg position: ${avgPos}<br><br>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <tr style="color:var(--muted);font-size:10px;"><th align="left">Month</th><th align="right">Clicks</th><th align="right">Impressions</th><th align="right">Avg Pos</th></tr>
+        ${rows.join('')}
+      </table>`;
+  }
+
+  // ── FALLBACK ──
+  const topics = [];
+  if (lm.length) topics.push('"paid vs organic split"', '"top 3 months"', '"monthly trend"', '"organic trend"');
+  if (ts.length) topics.push('"top channel"', '"conversion rate"');
+  if (tm.length) topics.push('"traffic summary"');
+  return `I can answer questions about your data. Try asking:<br><br>${topics.map(t=>`• ${t}`).join('<br>')}`;
+}
+
+function askQuestion() {
+  const input = document.getElementById('ask-input');
+  const btn   = document.getElementById('ask-btn');
+  const q = input.value.trim();
+  if (!q) return;
+
+  input.value = '';
+  btn.disabled = true;
+  btn.style.opacity = '0.5';
+
+  appendMessage('user', q);
+  ASK_HISTORY.push({role:'user', content:q});
+
+  // Small delay for visual feedback
+  setTimeout(() => {
+    try {
+      const answer = answerQuery(q);
+      appendMessage('assistant', answer);
+      ASK_HISTORY.push({role:'assistant', content:answer});
+    } catch(e) {
+      appendMessage('assistant', `<span style="color:var(--red)">Error: ${e.message}</span>`);
+    }
+    btn.disabled = false;
+    btn.style.opacity = '1';
+  }, 120);
+}
+
+
+
+/* ════════════════════════════════════════════════════════
+   DATE COMPARE — Custom range vs auto previous period
+════════════════════════════════════════════════════════ */
+
+function dcQuick(days) {
+  const allDates = STATE.trafficDays.map(r=>r.date).concat(
+    STATE.leadsMonths.flatMap(m=>(m.daily||[]).map(d=>{
+      const [yr,mo]=m.key.split('-');
+      const [day,mon]=d.label.split('/');
+      return `${yr}-${mon.padStart(2,'0')}-${day.padStart(2,'0')}`;
+    }))
+  ).filter(Boolean).sort();
+  const lastDate = allDates.length ? allDates[allDates.length-1] : new Date().toISOString().slice(0,10);
+  const d = new Date(lastDate);
+  const from = new Date(d); from.setDate(from.getDate() - days + 1);
+  document.getElementById('dc-from').value = from.toISOString().slice(0,10);
+  document.getElementById('dc-to').value   = lastDate;
+  runDateCompare();
+}
+
+function dcQuickMonth() {
+  const allDates = STATE.trafficDays.map(r=>r.date).sort();
+  if (!allDates.length) return;
+  const last = allDates[allDates.length-1];
+  const d = new Date(last);
+  const from = new Date(d.getFullYear(), d.getMonth(), 1);
+  document.getElementById('dc-from').value = from.toISOString().slice(0,10);
+  document.getElementById('dc-to').value   = last;
+  runDateCompare();
+}
+
+function dcAggregateTraffic(fromISO, toISO) {
+  let clicks=0, impressions=0, ctrSum=0, posSum=0, posRows=0, days=0;
+  const daily = [];
+  STATE.trafficDays.forEach(r => {
+    if (r.date >= fromISO && r.date <= toISO) {
+      clicks      += r.clicks      || 0;
+      impressions += r.impressions || 0;
+      ctrSum      += r.ctr         || 0;
+      if (r.position) { posSum += r.position; posRows++; }
+      days++;
+      daily.push({date:r.date, clicks:r.clicks||0, impressions:r.impressions||0,
+                  ctr:r.ctr||0, position:r.position||0});
+    }
+  });
+  daily.sort((a,b)=>a.date.localeCompare(b.date));
+  return { clicks, impressions,
+           avgCtr:    days   ? +(ctrSum/days).toFixed(2)  : 0,
+           avgPos:    posRows? +(posSum/posRows).toFixed(1): 0,
+           days, daily };
+}
+
+function dcAggregateLeads(fromISO, toISO) {
+  let total=0, paid=0, nonPaid=0, organic=0, google=0, pbApp=0, ppBanner=0, days=0;
+  const daily = [];
+  STATE.leadsMonths.forEach(m => {
+    const [yr, mo] = m.key.split('-').map(Number);
+    (m.daily || []).forEach(d => {
+      const [day, mon] = d.label.split('/').map(Number);
+      const iso = `${yr}-${String(mon).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+      if (iso >= fromISO && iso <= toISO) {
+        total    += d.total    || 0;
+        paid     += d.paid     || 0;
+        nonPaid  += d.nonPaid  || 0;
+        organic  += d.organic  || 0;
+        google   += d.google   || 0;
+        pbApp    += d.pbApp    || 0;
+        ppBanner += d.ppBanner || 0;
+        days++;
+        daily.push({date:iso, total:d.total||0, paid:d.paid||0, nonPaid:d.nonPaid||0,
+                    organic:d.organic||0, google:d.google||0, pbApp:d.pbApp||0, ppBanner:d.ppBanner||0});
+      }
+    });
+  });
+  daily.sort((a,b)=>a.date.localeCompare(b.date));
+  return {total, paid, nonPaid, organic, google, pbApp, ppBanner, days, daily};
+}
+
+function dcPrevRange(fromISO, toISO) {
+  const f = new Date(fromISO), t = new Date(toISO);
+  const span = Math.round((t - f) / 86400000) + 1;
+  const prevTo   = new Date(f); prevTo.setDate(prevTo.getDate() - 1);
+  const prevFrom = new Date(prevTo); prevFrom.setDate(prevFrom.getDate() - span + 1);
+  return { from:prevFrom.toISOString().slice(0,10), to:prevTo.toISOString().slice(0,10), span };
+}
+
+function dcDeltaEl(curr, prev) {
+  if (prev === 0 && curr === 0) return '<span class="dc-delta-nt">—</span>';
+  if (!prev) return '<span class="dc-delta-nt">NEW</span>';
+  const pct = ((curr - prev) / prev * 100).toFixed(1);
+  const cls = curr >= prev ? 'dc-delta-up' : 'dc-delta-dn';
+  const arrow = curr >= prev ? '▲' : '▼';
+  return `<span class="${cls}">${arrow} ${Math.abs(pct)}%</span>`;
+}
+
+function dcMkChart(id, labels, datasets, yLabel) {
+  if (STATE.charts[id]) { try { STATE.charts[id].destroy(); } catch(_){} }
+  STATE.charts[id] = new Chart(document.getElementById(id), {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      interaction: {mode:'index', intersect:false},
+      plugins: {
+        legend: {labels:{color:'#4a6080',font:{size:10},boxWidth:10}},
+        tooltip: tipCfg
+      },
+      scales: {
+        x: {grid:gridCfg, ticks:{...tickCfg, maxTicksLimit:12}},
+        y: {grid:gridCfg, ticks:tickCfg, beginAtZero:true,
+            title:{display:!!yLabel, text:yLabel||'', color:'#4a6080', font:{size:9}}}
+      }
+    }
+  });
+}
+
+function runDateCompare() {
+  const fromISO = document.getElementById('dc-from').value;
+  const toISO   = document.getElementById('dc-to').value;
+  const emptyEl = document.getElementById('dc-empty');
+
+  if (!fromISO || !toISO || fromISO > toISO) {
+    emptyEl.style.display='block';
+    emptyEl.innerHTML='<div style="font-size:36px;margin-bottom:10px;">⚠️</div><div style="color:var(--red);font-weight:700;">Please select a valid date range (from ≤ to).</div>';
+    return;
+  }
+  if (!STATE.trafficDays.length && !STATE.leadsMonths.length) {
+    emptyEl.style.display='block';
+    emptyEl.innerHTML='<div style="font-size:36px;margin-bottom:10px;">📭</div><div style="font-weight:700;color:var(--text);">No data loaded.</div><div style="font-size:12px;margin-top:6px;">Upload your files first.</div>';
+    return;
+  }
+  emptyEl.style.display='none';
+
+  const prev  = dcPrevRange(fromISO, toISO);
+  const currT = dcAggregateTraffic(fromISO, toISO);
+  const prevT = dcAggregateTraffic(prev.from, prev.to);
+  const currL = dcAggregateLeads(fromISO, toISO);
+  const prevL = dcAggregateLeads(prev.from, prev.to);
+  const hasLeads   = currL.days > 0 || prevL.days > 0;
+  const hasTraffic = currT.days > 0 || prevT.days > 0;
+
+  // Store on STATE so chips can re-render without re-aggregating
+  STATE._dc = { fromISO, toISO, prev, currT, prevT, currL, prevL, hasLeads, hasTraffic };
+
+  const fmtD = iso => new Date(iso).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'2-digit'});
+  document.getElementById('dc-period-label').style.display='block';
+  document.getElementById('dc-period-label').innerHTML=
+    `<strong style="color:var(--accent);">Current:</strong> ${fmtD(fromISO)} → ${fmtD(toISO)} &nbsp;(${prev.span} days)&nbsp;
+     <span style="color:var(--dim)">|</span> &nbsp;
+     <strong style="color:var(--muted);">Previous:</strong> ${fmtD(prev.from)} → ${fmtD(prev.to)} &nbsp;(${prev.span} days)`;
+
+  // ── Build metric chips ──
+  const ALL_METRICS = [
+    // key, label, color, group
+    {key:'total',    label:'Total Leads',    color:'var(--accent)',      group:'leads'},
+    {key:'paid',     label:'Paid',           color:'var(--paid)',        group:'leads'},
+    {key:'nonPaid',  label:'Non-Paid',       color:'var(--nonpaid)',     group:'leads'},
+    {key:'organic',  label:'Organic',        color:'var(--organic)',     group:'leads'},
+    {key:'google',   label:'Google Ads',     color:'var(--google)',      group:'leads'},
+    {key:'pbApp',    label:'PB App',         color:'var(--pb)',          group:'leads'},
+    {key:'ppBanner', label:'PP Banner',      color:'var(--pp)',          group:'leads'},
+    {key:'clicks',   label:'Clicks',         color:'var(--clicks)',      group:'traffic'},
+    {key:'impressions',label:'Impressions',  color:'var(--impressions)', group:'traffic'},
+    {key:'avgCtr',   label:'Avg CTR%',       color:'var(--sessions)',    group:'traffic'},
+    {key:'avgPos',   label:'Avg Position',   color:'var(--muted)',       group:'traffic'},
+  ].filter(m => {
+    if (m.group==='leads')   return hasLeads;
+    if (m.group==='traffic') return hasTraffic;
+    return false;
+  });
+
+  STATE._dc.allMetrics = ALL_METRICS;
+  // Default: all selected
+  if (!STATE._dc.activeKeys) STATE._dc.activeKeys = new Set(ALL_METRICS.map(m=>m.key));
+
+  const chipBar  = document.getElementById('dc-chip-bar');
+  const chipsEl  = document.getElementById('dc-chips');
+  chipBar.style.display = 'block';
+  chipsEl.innerHTML = '';
+
+  // "All" toggle chip
+  const allChip = document.createElement('button');
+  allChip.className = 'dc-metric-chip';
+  allChip.textContent = '✦ All';
+  allChip.style.background = STATE._dc.activeKeys.size === ALL_METRICS.length
+    ? 'linear-gradient(135deg,var(--accent),var(--accent2))' : '';
+  if (STATE._dc.activeKeys.size === ALL_METRICS.length) allChip.classList.add('active');
+  allChip.addEventListener('click', () => {
+    STATE._dc.activeKeys = new Set(ALL_METRICS.map(m=>m.key));
+    dcRenderResults();
+  });
+  chipsEl.appendChild(allChip);
+
+  // Group divider — Leads
+  if (hasLeads) {
+    const sep = document.createElement('span');
+    sep.style.cssText='font-size:9px;color:var(--muted);font-family:"DM Mono",monospace;letter-spacing:1px;padding:0 4px;align-self:center;';
+    sep.textContent='LEADS:';
+    chipsEl.appendChild(sep);
+  }
+
+  ALL_METRICS.forEach((m, idx) => {
+    // Add traffic separator before first traffic chip
+    if (m.group==='traffic' && (idx===0 || ALL_METRICS[idx-1].group==='leads')) {
+      const sep = document.createElement('span');
+      sep.style.cssText='font-size:9px;color:var(--muted);font-family:"DM Mono",monospace;letter-spacing:1px;padding:0 4px;align-self:center;';
+      sep.textContent='TRAFFIC:';
+      chipsEl.appendChild(sep);
+    }
+
+    const chip = document.createElement('button');
+    chip.className = 'dc-metric-chip' + (STATE._dc.activeKeys.has(m.key) ? ' active' : '');
+    chip.dataset.key = m.key;
+    chip.innerHTML = `<span style="width:8px;height:8px;border-radius:50%;background:${m.color};flex-shrink:0;"></span>${m.label}`;
+    if (STATE._dc.activeKeys.has(m.key)) chip.style.background = m.color;
+
+    chip.addEventListener('click', () => {
+      if (STATE._dc.activeKeys.has(m.key)) {
+        // Deselect — keep at least 1 active
+        if (STATE._dc.activeKeys.size > 1) STATE._dc.activeKeys.delete(m.key);
+      } else {
+        STATE._dc.activeKeys.add(m.key);
+      }
+      dcRenderResults();
+    });
+    chipsEl.appendChild(chip);
+  });
+
+  dcRenderResults();
+}
+
+/* ── Re-render KPI cards, charts, table based on active chips ── */
+function dcRenderResults() {
+  const {fromISO, toISO, prev, currT, prevT, currL, prevL,
+         hasLeads, hasTraffic, allMetrics, activeKeys} = STATE._dc;
+
+  const fmtN = n => (n||0).toLocaleString();
+  const fmtF = n => (+n||0).toFixed(1);
+  const fmtD = iso => new Date(iso).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'2-digit'});
+
+  // Refresh chip visual states
+  const chipsEl = document.getElementById('dc-chips');
+  chipsEl.querySelectorAll('.dc-metric-chip[data-key]').forEach(chip => {
+    const m = allMetrics.find(x=>x.key===chip.dataset.key);
+    if (!m) return;
+    const on = activeKeys.has(m.key);
+    chip.classList.toggle('active', on);
+    chip.style.background = on ? m.color : '';
+    chip.style.color = on ? '#000' : '';
+    chip.style.borderColor = on ? 'transparent' : '';
+  });
+  // Refresh "All" chip
+  const allChip = chipsEl.querySelector('.dc-metric-chip:not([data-key])');
+  if (allChip) {
+    const isAll = activeKeys.size === allMetrics.length;
+    allChip.classList.toggle('active', isAll);
+    allChip.style.background = isAll ? 'linear-gradient(135deg,var(--accent),var(--accent2))' : '';
+    allChip.style.color = isAll ? '#000' : '';
+  }
+
+  // ── Metric definitions ──
+  const METRIC_DEFS = [
+    {key:'total',      label:'Total Leads',    color:'var(--accent)',      group:'leads',   fmt:fmtN, src:'L', invertDelta:false},
+    {key:'paid',       label:'Paid Leads',     color:'var(--paid)',        group:'leads',   fmt:fmtN, src:'L', invertDelta:false},
+    {key:'nonPaid',    label:'Non-Paid Leads', color:'var(--nonpaid)',     group:'leads',   fmt:fmtN, src:'L', invertDelta:false},
+    {key:'organic',    label:'Organic Leads',  color:'var(--organic)',     group:'leads',   fmt:fmtN, src:'L', invertDelta:false},
+    {key:'google',     label:'Google Ads',     color:'var(--google)',      group:'leads',   fmt:fmtN, src:'L', invertDelta:false},
+    {key:'pbApp',      label:'PB App Leads',   color:'var(--pb)',          group:'leads',   fmt:fmtN, src:'L', invertDelta:false},
+    {key:'ppBanner',   label:'PP Banner',      color:'var(--pp)',          group:'leads',   fmt:fmtN, src:'L', invertDelta:false},
+    {key:'clicks',     label:'Clicks',         color:'var(--clicks)',      group:'traffic', fmt:fmtN, src:'T', invertDelta:false},
+    {key:'impressions',label:'Impressions',    color:'var(--impressions)', group:'traffic', fmt:fmtN, src:'T', invertDelta:false},
+    {key:'avgCtr',     label:'Avg CTR %',      color:'var(--sessions)',    group:'traffic', fmt:n=>fmtF(n)+'%', src:'T', invertDelta:false},
+    {key:'avgPos',     label:'Avg Position',   color:'var(--muted)',       group:'traffic', fmt:fmtF, src:'T', invertDelta:true},
+  ];
+
+  // ── KPI Cards ──
+  const kpiGrid = document.getElementById('dc-kpi-grid');
+  kpiGrid.style.display = 'grid';
+  const activeMetrics = METRIC_DEFS.filter(m => activeKeys.has(m.key));
+
+  // Avg daily as derived cards
+  const derivedActive = [];
+  if (activeKeys.has('total') && hasLeads)
+    derivedActive.push({label:'Avg Daily Leads', color:'var(--traffic)', fmt:fmtF,
+      curr:currL.days?(currL.total/currL.days):0, prev:prevL.days?(prevL.total/prevL.days):0, group:'leads'});
+  if (activeKeys.has('clicks') && hasTraffic)
+    derivedActive.push({label:'Avg Daily Clicks', color:'var(--clicks)', fmt:fmtF,
+      curr:currT.days?(currT.clicks/currT.days):0, prev:prevT.days?(prevT.clicks/prevT.days):0, group:'traffic'});
+
+  const allKpis = [
+    ...activeMetrics.map(m => ({
+      label: m.label, color: m.color, fmt: m.fmt, group: m.group,
+      invertDelta: m.invertDelta,
+      curr: m.src==='L' ? (currL[m.key]||0) : (currT[m.key]||0),
+      prev: m.src==='L' ? (prevL[m.key]||0) : (prevT[m.key]||0),
+    })),
+    ...derivedActive,
+  ];
+
+  kpiGrid.innerHTML = allKpis.map(k => {
+    let delta = '';
+    if (k.prev===0 && k.curr===0) {
+      delta='<span class="dc-delta-nt">—</span>';
+    } else if (!k.prev) {
+      delta='<span class="dc-delta-nt">NEW</span>';
+    } else {
+      const pct=((k.curr-k.prev)/Math.abs(k.prev)*100).toFixed(1);
+      const better = k.invertDelta ? k.curr<k.prev : k.curr>=k.prev;
+      const cls=better?'dc-delta-up':'dc-delta-dn';
+      delta=`<span class="${cls}">${k.curr>=k.prev?'▲':'▼'} ${Math.abs(pct)}%</span>`;
+    }
+    const badge = k.group==='leads'
+      ? `<span style="font-size:8px;background:rgba(0,229,255,.1);color:var(--accent);padding:1px 5px;border-radius:3px;font-family:'DM Mono',monospace;">LEADS</span>`
+      : `<span style="font-size:8px;background:rgba(96,165,250,.1);color:var(--clicks);padding:1px 5px;border-radius:3px;font-family:'DM Mono',monospace;">TRAFFIC</span>`;
+    return `<div class="dc-kpi-card" style="--c:${k.color}">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <div style="font-size:9px;color:var(--muted);font-family:'DM Mono',monospace;letter-spacing:.8px;text-transform:uppercase;">${k.label}</div>
+        ${badge}
+      </div>
+      <div style="font-family:'DM Serif Display',serif;font-size:22px;color:${k.color};margin-bottom:6px;">${k.fmt(k.curr)}</div>
+      <div style="display:flex;align-items:center;gap:6px;font-size:10px;color:var(--muted);">
+        ${delta} <span>vs ${k.fmt(k.prev)}</span>
+      </div>
+    </div>`;
+  }).join('');
+
+  // ── Charts — only render for active keys ──
+  const chartsRow = document.getElementById('dc-charts-row');
+  chartsRow.style.display = 'grid';
+
+  function dateSpine(a,b){const dates=[];const d=new Date(a);const e=new Date(b);while(d<=e){dates.push(d.toISOString().slice(0,10));d.setDate(d.getDate()+1);}return dates;}
+  const currDates=dateSpine(fromISO,toISO);
+  const prevDates=dateSpine(prev.from,prev.to);
+  const sl=iso=>{const d=new Date(iso);return `${d.getDate()}/${d.getMonth()+1}`;};
+  const cLmap={}; currL.daily.forEach(d=>cLmap[d.date]=d);
+  const pLmap={}; prevL.daily.forEach(d=>pLmap[d.date]=d);
+  const cTmap={}; currT.daily.forEach(d=>cTmap[d.date]=d);
+  const pTmap={}; prevT.daily.forEach(d=>pTmap[d.date]=d);
+
+  const currLabel=`Current (${fmtD(fromISO)}–${fmtD(toISO)})`;
+  const prevLabel=`Prev (${fmtD(prev.from)}–${fmtD(prev.to)})`;
+  const S={fill:true,tension:.35,pointRadius:2,borderWidth:2};
+  const D={fill:false,tension:.35,pointRadius:1.5,borderWidth:1.5,borderDash:[4,3]};
+
+  function mkChart(id, labels, datasets, yLabel) {
+    if (STATE.charts[id]) { try{STATE.charts[id].destroy();}catch(_){} }
+    STATE.charts[id] = new Chart(document.getElementById(id), {
+      type:'line', data:{labels, datasets},
+      options:{responsive:true,interaction:{mode:'index',intersect:false},
+        plugins:{legend:{labels:{color:'#4a6080',font:{size:10},boxWidth:10}},tooltip:tipCfg},
+        scales:{x:{grid:gridCfg,ticks:{...tickCfg,maxTicksLimit:12}},
+                y:{grid:gridCfg,ticks:tickCfg,beginAtZero:true,
+                   title:{display:!!yLabel,text:yLabel||'',color:'#4a6080',font:{size:9}}}}}
+    });
+  }
+
+  // Show/hide chart cards based on active keys
+  const chartCard = (id) => document.getElementById(id)?.closest('.chart-card');
+  const showChart = (id) => { const c=document.getElementById(id)?.closest('.chart-card'); if(c) c.style.display=''; };
+  const hideChart = (id) => { const c=document.getElementById(id)?.closest('.chart-card'); if(c) c.style.display='none'; };
+
+  // Chart 1: Total Leads
+  if (activeKeys.has('total') && hasLeads) {
+    showChart('dc-chart-leads');
+    mkChart('dc-chart-leads', currDates.map(sl), [
+      {...S, label:currLabel, data:currDates.map(d=>cLmap[d]?.total||0), borderColor:'var(--accent)', backgroundColor:'rgba(0,229,255,.07)'},
+      {...D, label:prevLabel, data:prevDates.map(d=>pLmap[d]?.total||0), borderColor:'rgba(100,140,200,.5)'},
+    ], 'Total Leads');
+  } else hideChart('dc-chart-leads');
+
+  // Chart 2: Paid vs Organic
+  const showPO = (activeKeys.has('paid') || activeKeys.has('organic')) && hasLeads;
+  if (showPO) {
+    showChart('dc-chart-paid-organic');
+    const ds = [];
+    if (activeKeys.has('paid')) {
+      ds.push({...S, label:'Paid (curr)',    data:currDates.map(d=>cLmap[d]?.paid||0),    borderColor:'var(--paid)',    backgroundColor:'rgba(249,115,22,.07)'});
+      ds.push({...D, label:'Paid (prev)',    data:prevDates.map(d=>pLmap[d]?.paid||0),    borderColor:'rgba(249,115,22,.4)'});
+    }
+    if (activeKeys.has('organic')) {
+      ds.push({...S, label:'Organic (curr)', data:currDates.map(d=>cLmap[d]?.organic||0), borderColor:'var(--organic)', backgroundColor:'rgba(52,211,153,.07)'});
+      ds.push({...D, label:'Organic (prev)', data:prevDates.map(d=>pLmap[d]?.organic||0), borderColor:'rgba(52,211,153,.4)'});
+    }
+    if (activeKeys.has('nonPaid')) {
+      ds.push({...S, label:'Non-Paid (curr)', data:currDates.map(d=>cLmap[d]?.nonPaid||0), borderColor:'var(--nonpaid)', backgroundColor:'rgba(129,140,248,.07)'});
+      ds.push({...D, label:'Non-Paid (prev)', data:prevDates.map(d=>pLmap[d]?.nonPaid||0), borderColor:'rgba(129,140,248,.4)'});
+    }
+    if (activeKeys.has('google')) {
+      ds.push({...S, label:'Google Ads (curr)', data:currDates.map(d=>cLmap[d]?.google||0), borderColor:'var(--google)', backgroundColor:'rgba(251,191,36,.07)'});
+      ds.push({...D, label:'Google Ads (prev)', data:prevDates.map(d=>pLmap[d]?.google||0), borderColor:'rgba(251,191,36,.4)'});
+    }
+    if (activeKeys.has('pbApp')) {
+      ds.push({...S, label:'PB App (curr)',  data:currDates.map(d=>cLmap[d]?.pbApp||0),    borderColor:'var(--pb)',      backgroundColor:'rgba(244,114,182,.07)'});
+      ds.push({...D, label:'PB App (prev)',  data:prevDates.map(d=>pLmap[d]?.pbApp||0),    borderColor:'rgba(244,114,182,.4)'});
+    }
+    if (activeKeys.has('ppBanner')) {
+      ds.push({...S, label:'PP Banner (curr)', data:currDates.map(d=>cLmap[d]?.ppBanner||0), borderColor:'var(--pp)',    backgroundColor:'rgba(167,139,250,.07)'});
+      ds.push({...D, label:'PP Banner (prev)', data:prevDates.map(d=>pLmap[d]?.ppBanner||0), borderColor:'rgba(167,139,250,.4)'});
+    }
+    mkChart('dc-chart-paid-organic', currDates.map(sl), ds, 'Leads');
+  } else hideChart('dc-chart-paid-organic');
+
+  // Chart 3: Clicks
+  if (activeKeys.has('clicks') && hasTraffic) {
+    showChart('dc-chart-traffic');
+    mkChart('dc-chart-traffic', currDates.map(sl), [
+      {...S, label:currLabel, data:currDates.map(d=>cTmap[d]?.clicks||0),      borderColor:'var(--clicks)',      backgroundColor:'rgba(96,165,250,.07)'},
+      {...D, label:prevLabel, data:prevDates.map(d=>pTmap[d]?.clicks||0),      borderColor:'rgba(100,140,200,.5)'},
+    ], 'Clicks');
+  } else hideChart('dc-chart-traffic');
+
+  // Chart 4: Impressions
+  if (activeKeys.has('impressions') && hasTraffic) {
+    showChart('dc-chart-impressions');
+    mkChart('dc-chart-impressions', currDates.map(sl), [
+      {...S, label:currLabel, data:currDates.map(d=>cTmap[d]?.impressions||0), borderColor:'var(--impressions)', backgroundColor:'rgba(192,132,252,.07)'},
+      {...D, label:prevLabel, data:prevDates.map(d=>pTmap[d]?.impressions||0), borderColor:'rgba(100,140,200,.5)'},
+    ], 'Impressions');
+  } else hideChart('dc-chart-impressions');
+
+  // ── Detail Table ──
+  document.getElementById('dc-table-wrap').style.display='block';
+  const tbl = document.getElementById('dc-detail-table');
+
+  const activeCols = METRIC_DEFS.filter(m => activeKeys.has(m.key));
+  const thS = 'padding:8px 10px;border-bottom:1px solid var(--dim);white-space:nowrap;font-weight:500;';
+  const tdS = 'padding:7px 10px;font-size:11px;border-bottom:1px solid rgba(28,45,71,.25);';
+
+  let thead = `<thead>
+    <tr style="font-size:10px;color:var(--muted);font-family:'DM Mono',monospace;position:sticky;top:0;background:var(--card);z-index:2;">
+      <th style="${thS}text-align:left;">DATE (CURR)</th>
+      <th style="${thS}text-align:left;">DATE (PREV)</th>`;
+  activeCols.forEach(m => {
+    const dot = `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${m.color};margin-right:4px;"></span>`;
+    thead += `<th style="${thS}text-align:center;" colspan="3">${dot}${m.label}</th>`;
+  });
+  thead += `</tr>
+    <tr style="font-size:9px;color:var(--muted);background:var(--surface);position:sticky;top:33px;z-index:2;">
+      <th style="${thS}"></th><th style="${thS}"></th>`;
+  activeCols.forEach(() => {
+    thead += `<th style="${thS}text-align:center;color:var(--accent);">Curr</th>
+              <th style="${thS}text-align:center;color:var(--muted);">Prev</th>
+              <th style="${thS}text-align:center;">Δ</th>`;
+  });
+  thead += '</tr></thead>';
+
+  const rows = currDates.map((cd, i) => {
+    const pd=prevDates[i]||'';
+    const cL=cLmap[cd]; const pL=pLmap[pd];
+    const cT=cTmap[cd]; const pT=pTmap[pd];
+    let row=`<tr onmouseover="this.style.background='rgba(255,255,255,.02)'" onmouseout="this.style.background=''">
+      <td style="${tdS}color:var(--text);font-weight:600;">${fmtD(cd)}</td>
+      <td style="${tdS}color:var(--muted);">${pd?fmtD(pd):'—'}</td>`;
+    activeCols.forEach(m => {
+      const src = m.src==='L';
+      const cv=(src?cL:cT)?.[m.key]??null;
+      const pv=(src?pL:pT)?.[m.key]??null;
+      let delta='<span class="dc-delta-nt">—</span>';
+      if (cv!==null && pv!==null) {
+        if (pv===0&&cv===0) delta='<span class="dc-delta-nt">—</span>';
+        else if (!pv) delta='<span class="dc-delta-nt">NEW</span>';
+        else {
+          const pct=((cv-pv)/Math.abs(pv)*100).toFixed(1);
+          const better=m.invertDelta?cv<pv:cv>=pv;
+          delta=`<span class="${better?'dc-delta-up':'dc-delta-dn'}">${cv>=pv?'▲':'▼'} ${Math.abs(pct)}%</span>`;
+        }
+      }
+      row+=`<td style="${tdS}text-align:center;color:${m.color};font-weight:600;">${cv!==null?m.fmt(cv):'—'}</td>
+            <td style="${tdS}text-align:center;color:var(--muted);">${pv!==null?m.fmt(pv):'—'}</td>
+            <td style="${tdS}text-align:center;">${delta}</td>`;
+    });
+    return row+'</tr>';
+  });
+
+  // Footer totals
+  let footer=`<tfoot><tr style="font-size:11px;font-weight:700;background:var(--surface);">
+    <td style="${tdS}color:var(--accent);">TOTAL / AVG</td><td style="${tdS}"></td>`;
+  activeCols.forEach(m => {
+    const src=m.src==='L';
+    const cv=src?(currL[m.key]||0):(currT[m.key]||0);
+    const pv=src?(prevL[m.key]||0):(prevT[m.key]||0);
+    let delta='<span class="dc-delta-nt">—</span>';
+    if (pv===0&&cv===0) delta='<span class="dc-delta-nt">—</span>';
+    else if (!pv) delta='<span class="dc-delta-nt">NEW</span>';
+    else {
+      const pct=((cv-pv)/Math.abs(pv)*100).toFixed(1);
+      const better=m.invertDelta?cv<pv:cv>=pv;
+      delta=`<span class="${better?'dc-delta-up':'dc-delta-dn'}">${cv>=pv?'▲':'▼'} ${Math.abs(pct)}%</span>`;
+    }
+    footer+=`<td style="${tdS}text-align:center;color:${m.color};">${m.fmt(cv)}</td>
+             <td style="${tdS}text-align:center;color:var(--muted);">${m.fmt(pv)}</td>
+             <td style="${tdS}text-align:center;">${delta}</td>`;
+  });
+  footer+='</tr></tfoot>';
+
+  tbl.innerHTML = thead + '<tbody>'+rows.join('')+'</tbody>' + footer;
+}
+
+</script>
+</body>
+</html>
